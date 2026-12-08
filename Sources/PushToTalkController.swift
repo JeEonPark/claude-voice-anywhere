@@ -306,6 +306,8 @@ final class PushToTalkController {
                 notifyRecording(true)
                 return
             }
+            var logged = ""
+            logSnapshot(snapshot, context: "Tap start", last: &logged)
             footerBefore = snapshot.footer
             press.looksLikeClaude = snapshot.prompt != nil
         }
@@ -369,7 +371,10 @@ final class PushToTalkController {
 
         var state = PaneVoiceState.unavailable("not checked")
         if options.checkPane {
-            state = client.paneVoiceState()
+            let snapshot = client.paneSnapshot()
+            var logged = ""
+            logSnapshot(snapshot, context: "Tap stop", last: &logged)
+            state = snapshot.state
             switch state {
             case .processing:
                 footerSeen = true
@@ -428,6 +433,8 @@ final class PushToTalkController {
         if options.checkPane {
             guard let snapshot = waitWhileProcessing(press, client) else { return }
             promptBefore = snapshot.prompt ?? ""
+            var logged = ""
+            logSnapshot(snapshot, context: "Hold start", last: &logged)
         }
 
         // Send Space like key auto-repeat until the hotkey is released.
@@ -479,28 +486,40 @@ final class PushToTalkController {
     }
 
     /// Watches the pane until dictation has finished and new text is in the
-    /// prompt, then sends one Enter. Never sends Enter for an empty or
-    /// unchanged prompt; gives up after `enterTimeout`.
+    /// prompt, then sends one Enter. The text must differ from what was in
+    /// the prompt before the press and must have stopped changing for a
+    /// moment, and Claude Code must not show recording or processing. Never
+    /// sends Enter for an empty or unchanged prompt; gives up after
+    /// `enterTimeout` (transcription can take a few seconds).
     private func pressEnterWhenTranscribed(_ client: TmuxClient, promptBefore: String, generation: Int) {
         let deadline = Date().addingTimeInterval(enterTimeout)
         var sawActivity = false
         var idleSince: Date?
+        var lastPrompt: String?
+        var promptStableSince = Date()
+        var lastLogged = ""
         while Date() < deadline {
             if currentGeneration != generation {
                 log.notice("Hold: a new press started; not pressing Enter for the previous one")
                 return
             }
             let snapshot = client.paneSnapshot()
+            let now = Date()
+            logSnapshot(snapshot, context: "Hold watch", last: &lastLogged)
+            if snapshot.prompt != lastPrompt {
+                lastPrompt = snapshot.prompt
+                promptStableSince = now
+            }
             switch snapshot.state {
             case .warmingUp, .recording, .processing:
                 sawActivity = true
                 idleSince = nil
             case .idle:
-                let now = Date()
                 if idleSince == nil { idleSince = now }
                 let idleFor = now.timeIntervalSince(idleSince ?? now)
-                let prompt = snapshot.prompt ?? ""
-                if !prompt.isEmpty, prompt != promptBefore, idleFor >= 0.15 {
+                if let prompt = snapshot.prompt, !prompt.isEmpty, prompt != promptBefore,
+                    now.timeIntervalSince(promptStableSince) >= 0.5
+                {
                     let result = client.sendEnter()
                     if result.succeeded {
                         log.notice("Hold: transcript is in the prompt; Enter sent")
@@ -509,12 +528,8 @@ final class PushToTalkController {
                     }
                     return
                 }
-                if sawActivity && idleFor > 1.5 {
+                if sawActivity && idleFor > 3.0 {
                     log.notice("Hold: dictation finished without new text; not pressing Enter")
-                    return
-                }
-                if !sawActivity && idleFor > 2.0 {
-                    log.notice("Hold: dictation did not start; not pressing Enter")
                     return
                 }
             case .unavailable(let detail):
@@ -523,7 +538,17 @@ final class PushToTalkController {
             }
             Thread.sleep(forTimeInterval: 0.1)
         }
-        log.notice("Hold: no transcript within \(self.enterTimeout) s; not pressing Enter")
+        log.notice("Hold: no new text in the prompt within \(self.enterTimeout) s; not pressing Enter")
+    }
+
+    /// Logs what the app sees on screen when it changes: the state, the
+    /// footer text and the prompt length. Never the prompt text itself.
+    private func logSnapshot(_ snapshot: PaneSnapshot, context: String, last: inout String) {
+        let promptInfo = snapshot.prompt.map { "\($0.count) chars" } ?? "not found"
+        let line = "state=\(snapshot.state) prompt=\(promptInfo) footer=\(snapshot.footer)"
+        guard line != last else { return }
+        last = line
+        log.notice("\(context, privacy: .public): \(line, privacy: .public)")
     }
 
     // MARK: Helpers

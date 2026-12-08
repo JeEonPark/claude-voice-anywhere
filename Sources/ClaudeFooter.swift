@@ -21,17 +21,20 @@ struct PaneSnapshot: Equatable {
 }
 
 /// Reads Claude Code's voice indicator and prompt from a captured pane
-/// (`tmux capture-pane -p`). The strings come from Claude Code 2.1.333:
+/// (`tmux capture-pane -p`). The strings come from Claude Code 2.1.333, which
+/// shows the indicator either on the footer's first row (usual) or on its
+/// right side:
 ///
-///   recording, tap mode:  "● REC · tap to send"
+///   recording, tap mode:  "listening… · tap to send"  or "● REC · tap to send"
 ///   recording, hold mode: "listening…"
 ///   hold warm-up:         "keep holding…"
-///   processing:           "Transcribing…"
+///   processing:           "processing…"               or "Transcribing…"
 ///   idle:                 no indicator
 ///
 /// The screen ends with: output, a rule, the "❯" prompt (one or more lines),
-/// a rule, then the footer. Only the footer is searched for the indicator, so
-/// conversation text above can never be mistaken for it.
+/// a rule, then the footer. The top rule can carry a label such as the
+/// session name ("──── secretary-a4 ─"). Only the footer is searched for the
+/// indicator, so conversation text above can never be mistaken for it.
 enum ClaudeFooter {
     static func snapshot(fromPane text: String) -> PaneSnapshot {
         let lines = text.components(separatedBy: "\n")
@@ -62,7 +65,9 @@ enum ClaudeFooter {
 
     private static func state(ofFooter footer: [String]) -> PaneVoiceState {
         for line in footer {
-            if line.contains("Transcribing…") || line.contains("Transcribing...") { return .processing }
+            if line.contains("Transcribing…") || line.contains("Transcribing...") || line.contains("processing…") {
+                return .processing
+            }
             if line.contains("keep holding…") { return .warmingUp }
             if line.contains("tap to send") || line.contains("listening…")
                 || line.range(of: #"\bREC\b"#, options: .regularExpression) != nil
@@ -85,10 +90,16 @@ enum ClaudeFooter {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// A horizontal rule like the ones Claude Code draws around the prompt.
+    private static let ruleCharacters: Set<Character> = ["─", "━", "═"]
+
+    /// A horizontal rule like the ones Claude Code draws around the prompt,
+    /// possibly with a short label inside ("──── secretary-a4 ─").
     static func isRule(_ line: String) -> Bool {
         let trimmed = line.trimmingCharacters(in: .whitespaces)
-        guard trimmed.count >= 10 else { return false }
-        return trimmed.allSatisfy { $0 == "─" || $0 == "━" || $0 == "═" }
+        guard let first = trimmed.first, let last = trimmed.last,
+            ruleCharacters.contains(first), ruleCharacters.contains(last)
+        else { return false }
+        let ruleCount = trimmed.filter { ruleCharacters.contains($0) }.count
+        return ruleCount >= 10 && trimmed.count - ruleCount <= 40
     }
 }

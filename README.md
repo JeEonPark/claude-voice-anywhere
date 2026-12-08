@@ -26,8 +26,10 @@ So the app:
   "Transcribing…" (if the key is released meanwhile, nothing is sent);
 - keeps at least 0.5 s (setting, min 0.2 s) between start and stop;
 - reads the target pane read-only (`tmux capture-pane`) and looks at Claude
-  Code's footer, below the prompt box only: `● REC · tap to send` = recording,
-  `Transcribing…` = processing, nothing = idle;
+  Code's footer, below the prompt box only: `listening… · tap to send` (or
+  `● REC · tap to send`) = recording, `processing…` (or `Transcribing…`) =
+  processing, nothing = idle. The prompt box's top rule may carry a label such
+  as the session name (`──── secretary-a4 ─`);
 - does not send a start if it is already recording (adopts it), does not send
   a stop if it already stopped, and sends at most one extra Space if REC is
   still showing after the stop;
@@ -43,9 +45,9 @@ last Space; the transcript then goes into the prompt. The app:
 - sends Space every 40 ms (setting) while the hotkey is held, and stops on
   release (always finishing the first 6 so no stray spaces stay in the prompt);
 - then watches the pane until dictation has finished and new text is in the
-  prompt, and presses **Enter** once. It never presses Enter for an empty or
-  unchanged prompt, gives up after 10 s, and skips it if `voice.autoSubmit`
-  is on;
+  prompt (and has stopped changing for 0.5 s), and presses **Enter** once. It
+  never presses Enter for an empty or unchanged prompt, waits up to 10 s for
+  slow transcription, and skips it if `voice.autoSubmit` is on;
 - uses one `tmux send-keys` process per Space. A `tmux -C` control client
   would have to attach to the target session (a non-attached one exits at
   once), which changes that session's attached state.

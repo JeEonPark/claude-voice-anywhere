@@ -72,7 +72,7 @@ check(client("%3").exactPaneTarget == "%3", "pane id is passed through")
 let badPath = TmuxClient(executablePath: "/nonexistent/tmux", socketName: socketName, target: rawSession)
 check(isFailed(badPath.sessionStatus()), "missing tmux binary is a failure, not a crash")
 if case .success(let names) = raw.listSessions() {
-    check(Set(names) == ["cva-raw", "cva-tap", "cva-tap-lossy", "cva-hold"], "list-sessions returns the test sessions")
+    check(Set(names) == ["cva-raw", "cva-tap", "cva-tap-lossy", "cva-hold", "cva-hold-slow"], "list-sessions returns the test sessions")
 } else {
     check(false, "list-sessions returns the test sessions")
 }
@@ -152,6 +152,23 @@ check(
 check(ClaudeFooter.snapshot(fromPane: pane(prompt: "hello there", footer: "")).prompt == "hello there", "prompt text is read")
 check(ClaudeFooter.snapshot(fromPane: pane(footer: "")).prompt == "", "empty prompt is read as empty")
 check(ClaudeFooter.snapshot(fromPane: "plain shell output\n$ ").prompt == nil, "no prompt box means prompt unknown")
+// What the real Claude Code 2.1.333 shows: a session label in the top rule
+// and the indicator on the footer's first row.
+let labelledRule = String(repeating: "─", count: 40) + " secretary-a4 ─"
+func realPane(prompt: String = "", footer: String = "⏵⏵ bypass permissions on") -> String {
+    "some output\n\n\(labelledRule)\n❯ \(prompt)\n\(rule)\n\n  \(footer)\n"
+}
+check(ClaudeFooter.isRule(labelledRule), "a rule with a session label counts as a rule")
+check(!ClaudeFooter.isRule("── not a rule, just a sentence that starts with dashes and goes on ──"), "a sentence is not a rule")
+check(ClaudeFooter.snapshot(fromPane: realPane(prompt: "hi")).prompt == "hi", "prompt under a labelled rule is read")
+check(
+    ClaudeFooter.voiceState(fromPane: realPane(footer: "listening… · tap to send")) == .recording,
+    "footer row 1: tap recording")
+check(ClaudeFooter.voiceState(fromPane: realPane(footer: "listening…")) == .recording, "footer row 1: hold recording")
+check(ClaudeFooter.voiceState(fromPane: realPane(footer: "processing…")) == .processing, "footer row 1: processing")
+check(
+    ClaudeFooter.voiceState(fromPane: realPane(footer: "⏵⏵ bypass permissions on (shift+tab to cycle) · ← 2 agents")) == .idle,
+    "footer row 1: idle with other hints")
 
 // MARK: Feedback sounds (loaded only, never played)
 
@@ -463,12 +480,26 @@ events = fakeEvents("hold", since: t0)
 check(!names(events).contains { $0.hasPrefix("submit") || $0 == "enter-empty" }, "hold, quick tap: no Enter (\(names(events)))")
 check(holdPane.paneSnapshot().prompt == "", "hold, quick tap: no stray spaces left in the prompt")
 
-let holdAuto = PushToTalkController(tmux: holdPane, minHoldSeconds: 0)
-holdAuto.voiceConfigProvider = { ClaudeVoiceConfig(mode: .hold, autoSubmit: true) }
+// Slow transcription (3 s): the app must keep waiting and still press Enter.
+let slowPane = client("cva-hold-slow")
+let holdSlow = PushToTalkController(tmux: slowPane, minHoldSeconds: 0)
+holdSlow.voiceConfigProvider = { holdConfig }
 t0 = now()
-holdAuto.handle(.hotkeyDown(alone: true))
+holdSlow.handle(.hotkeyDown(alone: true))
 wait(1.0)
-holdAuto.handle(.hotkeyUp)
+holdSlow.handle(.hotkeyUp)
+wait(5.5)
+events = fakeEvents("hold-slow", since: t0)
+check(
+    names(events) == ["start", "stop", "idle", "submit:hello from fake"],
+    "hold, 3 s transcription: Enter still sent once the text is in (\(names(events)))")
+
+// Same controller, as in the app: a new press cancels any Enter still pending.
+hold.voiceConfigProvider = { ClaudeVoiceConfig(mode: .hold, autoSubmit: true) }
+t0 = now()
+hold.handle(.hotkeyDown(alone: true))
+wait(1.0)
+hold.handle(.hotkeyUp)
 wait(2.5)
 events = fakeEvents("hold", since: t0)
 check(!names(events).contains { $0.hasPrefix("submit") }, "hold with auto-submit: the app does not press Enter")

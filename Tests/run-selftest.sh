@@ -34,15 +34,18 @@ echo "==> Starting isolated tmux server (socket $SOCKET)"
 : >"$WORK/tap.log"
 : >"$WORK/tap-lossy.log"
 : >"$WORK/hold.log"
+: >"$WORK/hold-slow.log"
 # cva-raw: the tty is in raw mode and every received byte is appended to $CAPTURE.
 "$TMUX_BIN" -L "$SOCKET" -f /dev/null new-session -d -s cva-raw -x 80 -y 24 \
     "stty raw -echo; exec cat >>'$CAPTURE'"
 "$TMUX_BIN" -L "$SOCKET" new-session -d -s cva-tap -x 80 -y 24 \
-    "exec '$WORK/fake-claude' '$WORK/tap.log' tap 0.4 0"
+    "exec '$WORK/fake-claude' '$WORK/tap.log' tap 0.4 0 row1"
 "$TMUX_BIN" -L "$SOCKET" new-session -d -s cva-tap-lossy -x 80 -y 24 \
-    "exec '$WORK/fake-claude' '$WORK/tap-lossy.log' tap 0.4 1"
+    "exec '$WORK/fake-claude' '$WORK/tap-lossy.log' tap 0.4 1 right"
 "$TMUX_BIN" -L "$SOCKET" new-session -d -s cva-hold -x 80 -y 24 \
-    "exec '$WORK/fake-claude' '$WORK/hold.log' hold 0.4 0"
+    "exec '$WORK/fake-claude' '$WORK/hold.log' hold 0.4 0 row1"
+"$TMUX_BIN" -L "$SOCKET" new-session -d -s cva-hold-slow -x 80 -y 24 \
+    "exec '$WORK/fake-claude' '$WORK/hold-slow.log' hold 3.0 0 row1"
 sleep 0.7
 
 "$WORK/selftest" "$TMUX_BIN" "$SOCKET" "$CAPTURE" "$WORK"

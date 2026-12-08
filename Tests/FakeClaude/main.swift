@@ -17,24 +17,28 @@
 //     "Transcribing…", then the transcript is put into the prompt.
 // Enter submits the prompt (logged), or does nothing if it is empty.
 //
-// The screen has Claude Code's shape: output, a rule, the "❯" prompt, a rule,
-// then the footer. A decoy line above the prompt box contains the indicator
-// texts, to prove the app only reads the footer.
+// The screen has Claude Code's shape: output, a rule with the session name in
+// it ("──── secretary-a4 ─"), the "❯" prompt, a plain rule, then the footer. A
+// decoy line above the prompt box contains the indicator texts, to prove the
+// app only reads the footer. Footer style "row1" is what Claude Code usually
+// shows ("listening… · tap to send", "processing…"); "right" is its other
+// variant ("● REC · tap to send", "Transcribing…").
 //
-// Usage: fake-claude <logFile> <tap|hold> <processingSeconds> <ignoreFirstStop 0|1>
+// Usage: fake-claude <logFile> <tap|hold> <processingSeconds> <ignoreFirstStop 0|1> <row1|right>
 
 import Foundation
 
 let args = CommandLine.arguments
-guard args.count == 5 else {
+guard args.count == 6 else {
     FileHandle.standardError.write(
-        "usage: fake-claude <logFile> <tap|hold> <processingSeconds> <ignoreFirstStop 0|1>\n".data(using: .utf8)!)
+        "usage: fake-claude <logFile> <tap|hold> <processingSeconds> <ignoreFirstStop 0|1> <row1|right>\n".data(using: .utf8)!)
     exit(2)
 }
 let logURL = URL(fileURLWithPath: args[1])
 let holdMode = args[2] == "hold"
 let processingSeconds = Double(args[3]) ?? 0.4
 var ignoreNextStop = args[4] == "1"
+let rowOneStyle = args[5] != "right"
 let transcript = "hello from fake"
 
 enum State { case idle, recording, processing }
@@ -60,16 +64,18 @@ func log(_ event: String) {
 
 func render() {
     let rule = String(repeating: "─", count: 60)
+    let topRule = String(repeating: "─", count: 44) + " secretary-a4 ─"
     let footer: String
     switch state {
     case .idle:
         footer = holdMode && holdBurst >= 2 && now() - lastSpaceAt < 0.3 ? "  keep holding…" : "  ⏵⏵ bypass permissions on (shift+tab to cycle)"
-    case .recording: footer = holdMode ? "  listening…" : "  ● REC · tap to send"
-    case .processing: footer = "  Transcribing…"
+    case .recording:
+        footer = holdMode ? "  listening…" : (rowOneStyle ? "  listening… · tap to send" : "  ● REC · tap to send")
+    case .processing: footer = rowOneStyle ? "  processing…" : "  Transcribing…"
     }
     let screen =
         "\u{1B}[2J\u{1B}[H" + "fake claude. decoy: ● REC · tap to send / Transcribing… / listening…\r\n\r\n"
-        + rule + "\r\n❯ " + prompt + "\r\n" + rule + "\r\n" + footer + "\r\n"
+        + topRule + "\r\n❯ " + prompt + "\r\n" + rule + "\r\n" + footer + "\r\n"
     FileHandle.standardOutput.write(screen.data(using: .utf8)!)
 }
 
