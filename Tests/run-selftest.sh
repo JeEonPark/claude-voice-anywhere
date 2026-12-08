@@ -15,12 +15,14 @@ cleanup() {
     "$TMUX_BIN" -L "$SOCKET" kill-server 2>/dev/null || true
     # kill-server can leave the socket file behind; remove only our own.
     rm -f "${TMUX_TMPDIR:-/tmp}/tmux-$(id -u)/$SOCKET"
+    # The self-test uses a UserDefaults suite named after the socket.
+    rm -f "$HOME/Library/Preferences/$SOCKET.plist"
     rm -rf "$WORK"
 }
 trap cleanup EXIT
 
 echo "==> Compiling self-test"
-xcrun swiftc -swift-version 5 -o "$WORK/selftest" \
+xcrun swiftc -swift-version 5 -target "$(uname -m)-apple-macos14.0" -o "$WORK/selftest" \
     Sources/Config.swift Sources/HotkeyMonitor.swift Sources/TmuxClient.swift \
     Sources/PushToTalkController.swift Tests/SelfTest/main.swift
 

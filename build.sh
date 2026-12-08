@@ -11,7 +11,7 @@ BUILD_DIR="build"
 APP="$BUILD_DIR/$APP_NAME.app"
 TMP="$BUILD_DIR/tmp"
 ARCH="$(uname -m)"
-TARGET="$ARCH-apple-macos13.0"
+TARGET="$ARCH-apple-macos14.0"
 SDK="$(xcrun --sdk macosx --show-sdk-path)"
 
 rm -rf "$APP" "$TMP"
@@ -25,7 +25,7 @@ iconutil -c icns -o "$APP/Contents/Resources/AppIcon.icns" "$TMP/AppIcon.iconset
 
 echo "==> Compiling app"
 xcrun swiftc -O -swift-version 5 -target "$TARGET" -sdk "$SDK" \
-    -framework AppKit -framework UserNotifications \
+    -framework AppKit -framework SwiftUI -framework UserNotifications \
     -o "$APP/Contents/MacOS/$EXECUTABLE" Sources/*.swift
 
 cp Resources/Info.plist "$APP/Contents/Info.plist"

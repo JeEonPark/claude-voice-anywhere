@@ -41,21 +41,67 @@ check(Hotkey.parse("F13")?.keyCode == 105 && Hotkey.parse("F13")?.isModifier == 
 check(Hotkey.parse("leftCmd")?.keyCode == 55, "parse leftCmd alias")
 check(Hotkey.parse("bogus") == nil, "reject unknown key name")
 check(Hotkey.parse("keyCode:999") == nil, "reject out-of-range key code")
+check(Hotkey.from(keyCode: 0) == nil, "reject a text key (A) as hotkey")
+check(Hotkey.from(keyCode: 54)?.name == "rightCommand", "key code 54 is Right Command")
+check(Hotkey.from(keyCode: 122)?.name == "f1", "key code 122 is F1")
 
 // MARK: tmux client
 
-let good = TmuxClient(executablePath: tmuxPath, socketName: socketName, target: session)
-let missing = TmuxClient(executablePath: tmuxPath, socketName: socketName, target: "cva-no-such-session")
-if case .exists = good.sessionStatus() { check(true, "has-session finds test session") } else {
-    check(false, "has-session finds test session")
+func client(_ target: String) -> TmuxClient {
+    TmuxClient(executablePath: tmuxPath, socketName: socketName, target: target)
 }
-if case .missing = missing.sessionStatus() { check(true, "has-session reports missing session") } else {
-    check(false, "has-session reports missing session")
-}
+func isExists(_ status: TmuxClient.SessionStatus) -> Bool { if case .exists = status { return true }; return false }
+func isMissing(_ status: TmuxClient.SessionStatus) -> Bool { if case .missing = status { return true }; return false }
+func isFailed(_ status: TmuxClient.SessionStatus) -> Bool { if case .failed = status { return true }; return false }
+
+let good = client(session)
+let missing = client("cva-no-such-session")
+check(isExists(good.sessionStatus()), "has-session finds test session")
+check(isMissing(missing.sessionStatus()), "has-session reports missing session")
+check(isMissing(client(String(session.dropLast(2))).sessionStatus()), "a prefix of the session name does not match")
+check(isExists(client(session + ":0").sessionStatus()), "session:window target is accepted")
+check(isFailed(client("").sessionStatus()), "empty target is refused")
+check(isFailed(client("-x").sessionStatus()), "option-like target is refused")
+check(!client("").sendSpace().succeeded, "send-keys with empty target is refused")
+check(good.exactPaneTarget == "=\(session):", "session-only pane target is =name:")
+check(client("s:1.2").exactPaneTarget == "=s:1.2" && client("s:1.2").exactSessionTarget == "=s", "window/pane target")
+check(client("%3").exactPaneTarget == "%3", "pane id is passed through")
 let badPath = TmuxClient(executablePath: "/nonexistent/tmux", socketName: socketName, target: session)
-if case .failed = badPath.sessionStatus() { check(true, "missing tmux binary is a failure, not a crash") } else {
-    check(false, "missing tmux binary is a failure, not a crash")
+check(isFailed(badPath.sessionStatus()), "missing tmux binary is a failure, not a crash")
+if case .success(let names) = good.listSessions() {
+    check(names == [session], "list-sessions returns the test session")
+} else {
+    check(false, "list-sessions returns the test session")
 }
+let noServer = TmuxClient(executablePath: tmuxPath, socketName: socketName + "-none", target: session)
+if case .success(let names) = noServer.listSessions() {
+    check(names.isEmpty, "no tmux server means an empty session list")
+} else {
+    check(false, "no tmux server means an empty session list")
+}
+
+// MARK: Settings storage and one-time import of the old JSON config
+
+let suiteName = socketName  // the script deletes ~/Library/Preferences/<socket>.plist afterwards
+let suite = UserDefaults(suiteName: suiteName)!
+let legacyURL = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("cva-legacy-\(getpid()).json")
+try! #"{"hotkey": "rightCommand", "tmuxTarget": "my-session", "minHoldSeconds": 0.5}"#
+    .write(to: legacyURL, atomically: true, encoding: .utf8)
+check(SettingsStorage.load(from: suite) == AppSettings.defaults, "empty defaults load as built-in defaults")
+check(SettingsStorage.importLegacyConfigIfNeeded(into: suite, fileURL: legacyURL) != nil, "old config is imported")
+var imported = SettingsStorage.load(from: suite)
+check(
+    imported.hotkey.name == "rightCommand" && imported.tmuxTarget == "my-session" && imported.minHoldSeconds == 0.5,
+    "imported values are stored in UserDefaults")
+try! #"{"tmuxTarget": "changed-later"}"#.write(to: legacyURL, atomically: true, encoding: .utf8)
+check(SettingsStorage.importLegacyConfigIfNeeded(into: suite, fileURL: legacyURL) == nil, "old config is read only once")
+check(SettingsStorage.load(from: suite).tmuxTarget == "my-session", "later edits to the old file are ignored")
+imported.hotkey = Hotkey.parse("f13")!
+imported.minHoldSeconds = 0.25
+SettingsStorage.save(imported, to: suite)
+check(SettingsStorage.load(from: suite) == imported, "settings round-trip through UserDefaults")
+suite.removePersistentDomain(forName: suiteName)
+try? FileManager.default.removeItem(at: legacyURL)
 
 // MARK: Push-to-talk scenarios
 

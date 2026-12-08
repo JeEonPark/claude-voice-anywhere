@@ -2,7 +2,8 @@ import CoreGraphics
 import Foundation
 
 /// A push-to-talk key. Either a modifier key used on its own (detected via
-/// flagsChanged events) or a regular key (detected via keyDown/keyUp).
+/// flagsChanged events) or a dedicated regular key such as F13 (detected via
+/// keyDown/keyUp).
 struct Hotkey: Equatable {
     enum Kind: Equatable {
         /// `deviceMask` is the device-dependent bit that tells left and right
@@ -13,6 +14,9 @@ struct Hotkey: Equatable {
 
     let keyCode: CGKeyCode
     let kind: Kind
+    /// Stable identifier, e.g. "rightOption" or "f13".
+    let name: String
+    /// Human-readable label, e.g. "Right ⌥ Option".
     let displayName: String
 
     var isModifier: Bool {
@@ -33,40 +37,45 @@ struct Hotkey: Equatable {
         deviceLeftControl | deviceLeftShift | deviceRightShift | deviceLeftCommand
         | deviceRightCommand | deviceLeftOption | deviceRightOption | deviceRightControl
 
-    static let rightOption = Hotkey(
-        keyCode: 61,
-        kind: .modifier(deviceMask: deviceRightOption, genericFlag: .maskAlternate),
-        displayName: "Right Option")
+    private static func modifier(
+        _ keyCode: CGKeyCode, _ mask: UInt64, _ flag: CGEventFlags, _ name: String, _ display: String
+    ) -> Hotkey {
+        Hotkey(keyCode: keyCode, kind: .modifier(deviceMask: mask, genericFlag: flag), name: name, displayName: display)
+    }
 
-    private static let modifiers: [String: Hotkey] = [
-        "rightoption": rightOption,
-        "leftoption": Hotkey(
-            keyCode: 58, kind: .modifier(deviceMask: deviceLeftOption, genericFlag: .maskAlternate),
-            displayName: "Left Option"),
-        "rightcommand": Hotkey(
-            keyCode: 54, kind: .modifier(deviceMask: deviceRightCommand, genericFlag: .maskCommand),
-            displayName: "Right Command"),
-        "leftcommand": Hotkey(
-            keyCode: 55, kind: .modifier(deviceMask: deviceLeftCommand, genericFlag: .maskCommand),
-            displayName: "Left Command"),
-        "rightcontrol": Hotkey(
-            keyCode: 62, kind: .modifier(deviceMask: deviceRightControl, genericFlag: .maskControl),
-            displayName: "Right Control"),
-        "leftcontrol": Hotkey(
-            keyCode: 59, kind: .modifier(deviceMask: deviceLeftControl, genericFlag: .maskControl),
-            displayName: "Left Control"),
-        "rightshift": Hotkey(
-            keyCode: 60, kind: .modifier(deviceMask: deviceRightShift, genericFlag: .maskShift),
-            displayName: "Right Shift"),
-        "leftshift": Hotkey(
-            keyCode: 56, kind: .modifier(deviceMask: deviceLeftShift, genericFlag: .maskShift),
-            displayName: "Left Shift"),
-        "fn": Hotkey(
-            keyCode: 63,
-            kind: .modifier(
-                deviceMask: CGEventFlags.maskSecondaryFn.rawValue, genericFlag: .maskSecondaryFn),
-            displayName: "Fn"),
+    static let rightOption = modifier(61, deviceRightOption, .maskAlternate, "rightOption", "Right ⌥ Option")
+
+    static let modifierKeys: [Hotkey] = [
+        rightOption,
+        modifier(58, deviceLeftOption, .maskAlternate, "leftOption", "Left ⌥ Option"),
+        modifier(54, deviceRightCommand, .maskCommand, "rightCommand", "Right ⌘ Command"),
+        modifier(55, deviceLeftCommand, .maskCommand, "leftCommand", "Left ⌘ Command"),
+        modifier(62, deviceRightControl, .maskControl, "rightControl", "Right ⌃ Control"),
+        modifier(59, deviceLeftControl, .maskControl, "leftControl", "Left ⌃ Control"),
+        modifier(60, deviceRightShift, .maskShift, "rightShift", "Right ⇧ Shift"),
+        modifier(56, deviceLeftShift, .maskShift, "leftShift", "Left ⇧ Shift"),
+        modifier(63, CGEventFlags.maskSecondaryFn.rawValue, .maskSecondaryFn, "fn", "fn (Globe)"),
     ]
+
+    /// Regular keys allowed as a hotkey. Only keys that do not type text,
+    /// because a regular hotkey is swallowed system-wide while the app runs.
+    static let regularKeys: [Hotkey] = {
+        let functionKeyCodes: [CGKeyCode] = [
+            122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111,  // F1–F12
+            105, 107, 113, 106, 64, 79, 80, 90,  // F13–F20
+        ]
+        var keys = functionKeyCodes.enumerated().map { index, code in
+            Hotkey(keyCode: code, kind: .key, name: "f\(index + 1)", displayName: "F\(index + 1)")
+        }
+        keys.append(Hotkey(keyCode: 104, kind: .key, name: "jisKana", displayName: "かな (JIS Kana)"))
+        keys.append(Hotkey(keyCode: 102, kind: .key, name: "jisEisu", displayName: "英数 (JIS Eisu)"))
+        return keys
+    }()
+
+    /// Looks up an allowed hotkey by virtual key code.
+    static func from(keyCode: CGKeyCode) -> Hotkey? {
+        modifierKeys.first { $0.keyCode == keyCode } ?? regularKeys.first { $0.keyCode == keyCode }
+    }
 
     private static let aliases: [String: String] = [
         "rightalt": "rightoption", "rightopt": "rightoption",
@@ -76,61 +85,99 @@ struct Hotkey: Equatable {
         "function": "fn", "globe": "fn",
     ]
 
-    // Regular keys that are handy as dedicated push-to-talk keys.
-    private static let keys: [String: (CGKeyCode, String)] = [
-        "f13": (105, "F13"), "f14": (107, "F14"), "f15": (113, "F15"), "f16": (106, "F16"),
-        "f17": (64, "F17"), "f18": (79, "F18"), "f19": (80, "F19"), "f20": (90, "F20"),
-        "jiskana": (104, "かな (JIS Kana)"), "jiseisu": (102, "英数 (JIS Eisu)"),
-    ]
-
-    /// Parses names such as "rightOption", "right_option", "F13" or "keyCode:105".
+    /// Parses names such as "rightOption", "right_option", "F13" or
+    /// "keyCode:105" (used when importing the old JSON config).
     static func parse(_ raw: String) -> Hotkey? {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        let lower = trimmed.lowercased()
+        let lower = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if lower.hasPrefix("keycode:") {
             let number = lower.dropFirst("keycode:".count).trimmingCharacters(in: .whitespaces)
-            guard let code = UInt16(number), code < 128 else { return nil }
-            // A raw key code that is actually a modifier maps to its named entry.
-            if let named = modifiers.values.first(where: { $0.keyCode == code }) {
-                return named
-            }
-            return Hotkey(keyCode: code, kind: .key, displayName: "Key code \(code)")
+            guard let code = UInt16(number) else { return nil }
+            return from(keyCode: code)
         }
         var key = lower.filter { $0.isLetter || $0.isNumber }
         key = aliases[key] ?? key
-        if let modifier = modifiers[key] { return modifier }
-        if let entry = keys[key] { return Hotkey(keyCode: entry.0, kind: .key, displayName: entry.1) }
-        return nil
+        return (modifierKeys + regularKeys).first { $0.name.lowercased() == key }
     }
 }
 
-struct AppConfig {
-    var hotkeyName: String
+/// The user's settings. Persisted in UserDefaults by `SettingsStorage`.
+struct AppSettings: Equatable {
     var hotkey: Hotkey
     var tmuxTarget: String
-    var tmuxPath: String
-    var tmuxSocketName: String
     var minHoldSeconds: Double
+    var tmuxPath: String
+    /// Optional `tmux -L` socket name; empty means the default tmux server.
+    var tmuxSocketName: String
 
-    static let defaultHotkeyName = "rightOption"
     static let defaultTmuxTarget = "mykanban-secretary"
-    static let defaultTmuxPath = "/opt/homebrew/bin/tmux"
     static let defaultMinHoldSeconds = 0.3
+    static let minHoldRange: ClosedRange<Double> = 0.1...1.0
 
-    static let defaults = AppConfig(
-        hotkeyName: defaultHotkeyName,
-        hotkey: .rightOption,
-        tmuxTarget: defaultTmuxTarget,
-        tmuxPath: defaultTmuxPath,
-        tmuxSocketName: "",
-        minHoldSeconds: defaultMinHoldSeconds)
+    /// First tmux found in the usual install locations.
+    static var defaultTmuxPath: String {
+        let candidates = ["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux", "/usr/bin/tmux"]
+        return candidates.first { FileManager.default.isExecutableFile(atPath: $0) } ?? candidates[0]
+    }
+
+    static var defaults: AppSettings {
+        AppSettings(
+            hotkey: .rightOption, tmuxTarget: defaultTmuxTarget, minHoldSeconds: defaultMinHoldSeconds,
+            tmuxPath: defaultTmuxPath, tmuxSocketName: "")
+    }
+
+    static func clampHold(_ value: Double) -> Double {
+        min(max(value, minHoldRange.lowerBound), minHoldRange.upperBound)
+    }
 }
 
-/// Reads and creates the JSON config file at
-/// ~/.config/claude-voice-anywhere/config.json.
-enum ConfigStore {
-    /// Shape of the file on disk. Every key is optional; missing keys use defaults.
-    private struct FileContents: Decodable {
+/// UserDefaults persistence plus a one-time import of the old JSON config.
+enum SettingsStorage {
+    private enum Key {
+        static let hotkeyKeyCode = "hotkeyKeyCode"
+        static let tmuxTarget = "tmuxTarget"
+        static let minHoldSeconds = "minHoldSeconds"
+        static let tmuxPath = "tmuxPath"
+        static let tmuxSocketName = "tmuxSocketName"
+        static let legacyConfigImported = "legacyConfigImported"
+    }
+
+    /// The JSON file used by the first version of the app. Read once, then ignored.
+    static var legacyConfigURL: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".config/claude-voice-anywhere/config.json", isDirectory: false)
+    }
+
+    static func load(from defaults: UserDefaults) -> AppSettings {
+        var settings = AppSettings.defaults
+        if let code = defaults.object(forKey: Key.hotkeyKeyCode) as? Int,
+            let keyCode = UInt16(exactly: code), let hotkey = Hotkey.from(keyCode: keyCode)
+        {
+            settings.hotkey = hotkey
+        }
+        if let target = defaults.string(forKey: Key.tmuxTarget) {
+            settings.tmuxTarget = target
+        }
+        if let hold = defaults.object(forKey: Key.minHoldSeconds) as? Double {
+            settings.minHoldSeconds = AppSettings.clampHold(hold)
+        }
+        if let path = defaults.string(forKey: Key.tmuxPath), !path.isEmpty {
+            settings.tmuxPath = path
+        }
+        if let socket = defaults.string(forKey: Key.tmuxSocketName) {
+            settings.tmuxSocketName = socket
+        }
+        return settings
+    }
+
+    static func save(_ settings: AppSettings, to defaults: UserDefaults) {
+        defaults.set(Int(settings.hotkey.keyCode), forKey: Key.hotkeyKeyCode)
+        defaults.set(settings.tmuxTarget, forKey: Key.tmuxTarget)
+        defaults.set(settings.minHoldSeconds, forKey: Key.minHoldSeconds)
+        defaults.set(settings.tmuxPath, forKey: Key.tmuxPath)
+        defaults.set(settings.tmuxSocketName, forKey: Key.tmuxSocketName)
+    }
+
+    private struct LegacyFile: Decodable {
         var hotkey: String?
         var tmuxTarget: String?
         var tmuxPath: String?
@@ -138,99 +185,35 @@ enum ConfigStore {
         var minHoldSeconds: Double?
     }
 
-    static var directoryURL: URL {
-        FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent(".config", isDirectory: true)
-            .appendingPathComponent("claude-voice-anywhere", isDirectory: true)
-    }
+    /// Imports the old config.json into UserDefaults the first time only.
+    /// Returns a short log message describing what happened, or nil.
+    @discardableResult
+    static func importLegacyConfigIfNeeded(into defaults: UserDefaults, fileURL: URL = legacyConfigURL) -> String? {
+        guard !defaults.bool(forKey: Key.legacyConfigImported) else { return nil }
+        defaults.set(true, forKey: Key.legacyConfigImported)
 
-    static var fileURL: URL {
-        directoryURL.appendingPathComponent("config.json", isDirectory: false)
-    }
-
-    static let defaultFileContents = """
-        {
-          "hotkey": "\(AppConfig.defaultHotkeyName)",
-          "tmuxTarget": "\(AppConfig.defaultTmuxTarget)",
-          "tmuxPath": "\(AppConfig.defaultTmuxPath)",
-          "tmuxSocketName": "",
-          "minHoldSeconds": \(AppConfig.defaultMinHoldSeconds)
+        guard let data = try? Data(contentsOf: fileURL) else { return nil }
+        guard let file = try? JSONDecoder().decode(LegacyFile.self, from: data) else {
+            return "Old config.json is not valid JSON; ignored"
         }
 
-        """
-
-    /// Writes the default config if no file exists yet.
-    static func ensureFileExists() throws {
-        let fm = FileManager.default
-        if fm.fileExists(atPath: fileURL.path) { return }
-        try fm.createDirectory(at: directoryURL, withIntermediateDirectories: true)
-        try defaultFileContents.write(to: fileURL, atomically: true, encoding: .utf8)
-    }
-
-    /// Loads the config. Invalid values fall back to defaults and are reported
-    /// as human-readable warnings instead of failing.
-    static func load() -> (config: AppConfig, warnings: [String]) {
-        var warnings: [String] = []
-        var config = AppConfig.defaults
-
-        do {
-            try ensureFileExists()
-        } catch {
-            warnings.append("Could not create config file: \(error.localizedDescription)")
-            return (config, warnings)
+        var settings = load(from: defaults)
+        if let name = file.hotkey, let hotkey = Hotkey.parse(name) {
+            settings.hotkey = hotkey
         }
-
-        let contents: FileContents
-        do {
-            let data = try Data(contentsOf: fileURL)
-            contents = try JSONDecoder().decode(FileContents.self, from: data)
-        } catch {
-            warnings.append("config.json is not valid JSON; using defaults")
-            return (config, warnings)
+        if let target = file.tmuxTarget, TmuxClient.isValidTarget(target) {
+            settings.tmuxTarget = target.trimmingCharacters(in: .whitespacesAndNewlines)
         }
-
-        if let name = contents.hotkey {
-            if let hotkey = Hotkey.parse(name) {
-                config.hotkeyName = name
-                config.hotkey = hotkey
-            } else {
-                warnings.append("Unknown hotkey \"\(name)\"; using \(AppConfig.defaultHotkeyName)")
-            }
+        if let path = file.tmuxPath?.trimmingCharacters(in: .whitespacesAndNewlines), !path.isEmpty {
+            settings.tmuxPath = path
         }
-
-        if let target = contents.tmuxTarget?.trimmingCharacters(in: .whitespacesAndNewlines) {
-            if target.isEmpty || target.hasPrefix("-") {
-                warnings.append("Invalid tmuxTarget; using \(AppConfig.defaultTmuxTarget)")
-            } else {
-                config.tmuxTarget = target
-            }
+        if let socket = file.tmuxSocketName?.trimmingCharacters(in: .whitespacesAndNewlines) {
+            settings.tmuxSocketName = socket
         }
-
-        if let path = contents.tmuxPath?.trimmingCharacters(in: .whitespacesAndNewlines),
-            !path.isEmpty
-        {
-            config.tmuxPath = path
+        if let hold = file.minHoldSeconds {
+            settings.minHoldSeconds = AppSettings.clampHold(hold)
         }
-        if !FileManager.default.isExecutableFile(atPath: config.tmuxPath) {
-            warnings.append("tmux not found at \(config.tmuxPath)")
-        }
-
-        if let socket = contents.tmuxSocketName?.trimmingCharacters(in: .whitespacesAndNewlines) {
-            if socket.hasPrefix("-") || socket.contains("/") {
-                warnings.append("Invalid tmuxSocketName; using the default tmux server")
-            } else {
-                config.tmuxSocketName = socket
-            }
-        }
-
-        if let hold = contents.minHoldSeconds {
-            let clamped = min(max(hold, 0.05), 5.0)
-            if clamped != hold {
-                warnings.append("minHoldSeconds must be between 0.05 and 5; using \(clamped)")
-            }
-            config.minHoldSeconds = clamped
-        }
-
-        return (config, warnings)
+        save(settings, to: defaults)
+        return "Imported settings from \(fileURL.path)"
     }
 }
