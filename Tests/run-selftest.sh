@@ -1,0 +1,34 @@
+#!/bin/bash
+# Runs the push-to-talk self-test against a throwaway tmux server on its own
+# socket (-L), so the real tmux server and its sessions are never touched.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+TMUX_BIN="${TMUX_BIN:-/opt/homebrew/bin/tmux}"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/cva-selftest.XXXXXX")"
+SOCKET="cva-selftest-$$"
+SESSION="cva-test"
+CAPTURE="$WORK/captured-bytes"
+
+cleanup() {
+    "$TMUX_BIN" -L "$SOCKET" kill-server 2>/dev/null || true
+    # kill-server can leave the socket file behind; remove only our own.
+    rm -f "${TMUX_TMPDIR:-/tmp}/tmux-$(id -u)/$SOCKET"
+    rm -rf "$WORK"
+}
+trap cleanup EXIT
+
+echo "==> Compiling self-test"
+xcrun swiftc -swift-version 5 -o "$WORK/selftest" \
+    Sources/Config.swift Sources/HotkeyMonitor.swift Sources/TmuxClient.swift \
+    Sources/PushToTalkController.swift Tests/SelfTest/main.swift
+
+echo "==> Starting isolated tmux server (socket $SOCKET)"
+: >"$CAPTURE"
+# The pane puts its tty in raw mode and appends every received byte to $CAPTURE.
+"$TMUX_BIN" -L "$SOCKET" -f /dev/null new-session -d -s "$SESSION" -x 80 -y 24 \
+    "stty raw -echo; exec cat >>'$CAPTURE'"
+sleep 0.5
+
+"$WORK/selftest" "$TMUX_BIN" "$SOCKET" "$SESSION" "$CAPTURE"
