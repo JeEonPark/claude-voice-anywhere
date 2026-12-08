@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The Settings window. UI text is Korean (this is a personal tool); code
-/// comments stay in English.
+/// The Settings window: a readiness checklist, a short how-to, then grouped
+/// settings with help text under each item.
 struct SettingsView: View {
     @ObservedObject var model: SettingsModel
     @State private var showAdvanced = false
@@ -19,9 +19,9 @@ struct SettingsView: View {
         .frame(width: 580, height: 820)
     }
 
-    private var holdText: String { String(format: "%.1f초", model.minHoldSeconds) }
+    private var holdText: String { String(format: "%.1f s", model.minHoldSeconds) }
 
-    // MARK: 준비 상태
+    // MARK: Readiness
 
     private var readinessSection: some View {
         Section {
@@ -30,62 +30,62 @@ struct SettingsView: View {
             if model.inputMonitoringRequired {
                 CheckRow(
                     state: model.inputMonitoringReady ? .ok : .problem,
-                    title: "입력 모니터링 권한",
+                    title: "Input Monitoring permission",
                     detail: model.inputMonitoringGranted
-                        ? "허용되어 있습니다."
+                        ? "Granted."
                         : (model.inputMonitoringReady
-                            ? "손쉬운 사용 권한으로 동작 중입니다."
-                            : "다른 앱을 쓰는 중에도 단축키를 감지하려면 필요합니다. 시스템 설정에서 Claude Voice Anywhere를 켜세요.")
+                            ? "Working through the Accessibility permission."
+                            : "Needed to see the hotkey while other apps are in front. Turn on Claude Voice Anywhere in System Settings.")
                 ) {
-                    Button("시스템 설정 열기", action: model.openInputMonitoringSettings)
+                    Button("Open System Settings", action: model.openInputMonitoringSettings)
                 }
             } else {
                 CheckRow(
                     state: model.inputMonitoringGranted ? .ok : .notNeeded,
-                    title: "입력 모니터링 권한",
-                    detail: "현재 단축키(\(model.hotkey.displayName))에는 필요 없습니다."
+                    title: "Input Monitoring permission",
+                    detail: "Not needed for the current hotkey (\(model.hotkey.displayName))."
                 ) {
-                    Button("시스템 설정 열기", action: model.openInputMonitoringSettings)
+                    Button("Open System Settings", action: model.openInputMonitoringSettings)
                 }
             }
 
             CheckRow(
                 state: model.accessibilityGranted ? .ok : (model.accessibilityRequired ? .problem : .notNeeded),
-                title: "손쉬운 사용 권한",
+                title: "Accessibility permission",
                 detail: model.accessibilityGranted
-                    ? "허용되어 있습니다."
+                    ? "Granted."
                     : (model.accessibilityRequired
-                        ? "F키·かな/英数 단축키를 쓰려면 필요합니다. 시스템 설정에서 Claude Voice Anywhere를 켜세요."
-                        : "modifier 키 단축키에는 필요 없습니다.")
+                        ? "Needed for F-key and かな/英数 hotkeys. Turn on Claude Voice Anywhere in System Settings."
+                        : "Not needed for modifier hotkeys.")
             ) {
-                Button("시스템 설정 열기", action: model.openAccessibilitySettings)
+                Button("Open System Settings", action: model.openAccessibilitySettings)
             }
 
             CheckRow(
                 state: model.isTargetRunning ? .ok : .problem,
-                title: "tmux 세션 실행 중",
+                title: "tmux session running",
                 detail: sessionDetail
             ) {
-                Button("다시 확인") { model.refreshSessions() }
+                Button("Check Again") { model.refreshSessions() }
                     .disabled(model.isRefreshingSessions)
             }
 
             CheckRow(
                 state: model.voiceMode == .tap ? .ok : .problem,
-                title: "Claude Code 음성 모드 = tap",
+                title: "Claude Code voice mode is tap",
                 detail: model.voiceMode == .tap
                     ? model.voiceModeDetail
-                    : "\(model.voiceModeDetail) Claude Code에서 `/voice tap` 을 입력하세요."
+                    : "\(model.voiceModeDetail) Type `/voice tap` in Claude Code."
             ) {
                 if model.voiceMode != .tap {
-                    Button(model.voiceCommandCopied ? "복사됨 ✓" : "/voice tap 복사") { model.copyVoiceCommand() }
+                    Button(model.voiceCommandCopied ? "Copied ✓" : "Copy /voice tap") { model.copyVoiceCommand() }
                 }
-                Button("다시 확인") { model.refreshVoiceMode() }
+                Button("Check Again") { model.refreshVoiceMode() }
             }
         } header: {
-            Text("준비 상태")
+            Text("Readiness")
         } footer: {
-            Text("권한은 이 빌드에 묶여 있어서, 앱을 새로 빌드하면 시스템 설정 목록에서 앱을 지우고(–) 다시 켜야 합니다. 음성 모드는 ~/.claude/settings.json을 읽기만 해서 확인합니다.")
+            Text("Permissions belong to this exact build: after a rebuild, remove the app from the list in System Settings (–) and turn it on again. The voice mode is read from ~/.claude/settings.json without changing it.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -98,12 +98,12 @@ struct SettingsView: View {
                 .font(.title2)
                 .foregroundStyle(problems == 0 ? Color.green : Color.orange)
             VStack(alignment: .leading, spacing: 2) {
-                Text(problems == 0 ? "준비 완료" : "확인할 항목이 \(problems)개 있습니다")
+                Text(problems == 0 ? "Ready" : (problems == 1 ? "1 item needs attention" : "\(problems) items need attention"))
                     .font(.headline)
                 Text(
                     problems == 0
-                        ? "\(model.hotkey.displayName) 키를 누른 채로 말하고, 떼면 전송됩니다."
-                        : "아래에서 ! 표시된 항목을 해결하세요."
+                        ? "Hold \(model.hotkey.displayName), speak, and release to send."
+                        : "Fix the items marked ! below."
                 )
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -114,43 +114,43 @@ struct SettingsView: View {
     }
 
     private var sessionDetail: String {
-        if !model.isTargetValid { return "전송 대상 세션 이름을 입력하세요." }
-        if !model.sessionsLoaded { return "tmux를 확인하는 중…" }
-        if model.isTargetRunning { return "\(model.targetSessionName) 세션이 실행 중입니다." }
-        if let error = model.sessionsError { return "\(model.targetSessionName) 세션이 없습니다. \(error)" }
-        return "\(model.targetSessionName) 세션이 없습니다. 이 상태로 단축키를 누르면 알림만 뜨고 아무것도 보내지 않습니다."
+        if !model.isTargetValid { return "Enter the target session name." }
+        if !model.sessionsLoaded { return "Checking tmux…" }
+        if model.isTargetRunning { return "\(model.targetSessionName) is running." }
+        if let error = model.sessionsError { return "\(model.targetSessionName) is not running. \(error)" }
+        return "\(model.targetSessionName) is not running. The hotkey will only show a notification and send nothing."
     }
 
-    // MARK: 사용 방법
+    // MARK: How to use
 
     private var howToSection: some View {
         Section {
             VStack(alignment: .leading, spacing: 8) {
-                StepRow(number: 1, text: "비서 세션(\(model.targetSessionName))의 입력창이 비어 있는지 확인합니다.")
+                StepRow(number: 1, text: "Make sure the prompt in \(model.targetSessionName) is empty.")
                 StepRow(
                     number: 2,
-                    text: "\(model.hotkey.displayName) 키를 누르고 있는 동안 말합니다." + (model.soundEnabled ? " (시작할 때 소리)" : ""))
-                StepRow(number: 3, text: "키에서 손을 떼면 받아쓴 내용이 전송됩니다." + (model.soundEnabled ? " (끝날 때 소리)" : ""))
+                    text: "Hold \(model.hotkey.displayName) and speak." + (model.soundEnabled ? " (start sound)" : ""))
+                StepRow(number: 3, text: "Release the key to send what you said." + (model.soundEnabled ? " (stop sound)" : ""))
                 StepRow(
                     number: 4,
                     text: model.minHoldSeconds <= 0
-                        ? "최소 누름 시간이 0초라서 누르는 즉시 녹음이 시작됩니다."
-                        : "\(holdText)보다 짧게 누르거나 다른 키와 함께 누르면 아무것도 보내지 않습니다.")
+                        ? "The minimum hold is 0 s, so every press starts recording immediately."
+                        : "Presses shorter than \(holdText), or together with other keys, send nothing.")
             }
             .padding(.vertical, 2)
         } header: {
-            Text("사용 방법")
+            Text("How to use")
         }
     }
 
-    // MARK: 단축키
+    // MARK: Hotkey
 
     private var hotkeySection: some View {
         Section {
             LabeledContent {
                 HotkeyRecorder(model: model)
             } label: {
-                ItemLabel(title: "단축키", help: "클릭한 뒤 쓸 키를 누르세요. 오른쪽 ⌥처럼 modifier 키 하나만 눌러도 됩니다.")
+                ItemLabel(title: "Hotkey", help: "Click, then press the key to use. A single modifier such as right ⌥ works.")
             }
             if let hint = model.captureHint {
                 Text(hint)
@@ -161,23 +161,23 @@ struct SettingsView: View {
                 HStack(spacing: 10) {
                     Slider(value: $model.minHoldSeconds, in: AppSettings.minHoldRange, step: 0.1)
                         .frame(width: 180)
-                    Text(String(format: "%.1f s", model.minHoldSeconds))
+                    Text(holdText)
                         .monospacedDigit()
                         .frame(width: 48, alignment: .trailing)
                 }
             } label: {
                 ItemLabel(
-                    title: "최소 누름 시간",
+                    title: "Minimum hold",
                     help: model.minHoldSeconds <= 0
-                        ? "0초: 누르는 즉시 시작합니다."
-                        : "이보다 짧게 누르면 무시합니다. 실수로 살짝 눌러도 녹음되지 않습니다.")
+                        ? "0 s: every press starts right away."
+                        : "Shorter presses are ignored, so a stray tap never starts a recording.")
             }
         } header: {
-            Text("단축키")
+            Text("Hotkey")
         }
     }
 
-    // MARK: 전송 대상
+    // MARK: Target
 
     private var targetSection: some View {
         Section {
@@ -185,7 +185,7 @@ struct SettingsView: View {
                 HStack(spacing: 8) {
                     Picker("", selection: $model.tmuxTarget) {
                         ForEach(model.sessionChoices, id: \.self) { name in
-                            Text(model.sessions.contains(name) ? name : "\(name) (실행 중 아님)").tag(name)
+                            Text(model.sessions.contains(name) ? name : "\(name) (not running)").tag(name)
                         }
                     }
                     .labelsHidden()
@@ -195,34 +195,34 @@ struct SettingsView: View {
                     } label: {
                         Image(systemName: "arrow.clockwise")
                     }
-                    .help("tmux list-sessions로 목록을 다시 불러옵니다")
+                    .help("Reload the list from tmux list-sessions")
                     .disabled(model.isRefreshingSessions)
                 }
             } label: {
-                ItemLabel(title: "tmux 세션", help: "실행 중인 세션 목록에서 고릅니다.")
+                ItemLabel(title: "tmux session", help: "Pick from the running sessions.")
             }
             LabeledContent {
-                TextField("", text: $model.tmuxTarget, prompt: Text("세션 이름 또는 세션:창.pane"))
+                TextField("", text: $model.tmuxTarget, prompt: Text("session or session:window.pane"))
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 240)
                     .multilineTextAlignment(.leading)
             } label: {
-                ItemLabel(title: "직접 입력", help: "목록에 없으면 이름을 직접 적습니다. 이름이 정확히 같은 세션에만 보냅니다.")
+                ItemLabel(title: "Custom target", help: "Type a name if it is not in the list. Only an exact session name matches.")
             }
         } header: {
-            Text("전송 대상")
+            Text("Target")
         }
     }
 
-    // MARK: 효과음
+    // MARK: Sounds
 
     private var soundSection: some View {
         Section {
             Toggle(isOn: $model.soundEnabled) {
-                ItemLabel(title: "효과음 사용", help: "녹음이 시작되고 끝날 때 짧은 소리를 냅니다. 아무것도 보내지 않은 누름에는 소리가 나지 않습니다.")
+                ItemLabel(title: "Play sounds", help: "A short sound when recording starts and stops. Presses that send nothing stay silent.")
             }
-            soundPicker(title: "시작음", selection: $model.startSound)
-            soundPicker(title: "종료음", selection: $model.stopSound)
+            soundPicker(title: "Start sound", selection: $model.startSound)
+            soundPicker(title: "Stop sound", selection: $model.stopSound)
             LabeledContent {
                 HStack(spacing: 10) {
                     Image(systemName: "speaker.fill").foregroundStyle(.secondary)
@@ -231,11 +231,11 @@ struct SettingsView: View {
                     Image(systemName: "speaker.wave.3.fill").foregroundStyle(.secondary)
                 }
             } label: {
-                ItemLabel(title: "음량", help: "시스템 음량 안에서의 상대 크기입니다.")
+                ItemLabel(title: "Volume", help: "Relative to the system volume.")
             }
             .disabled(!model.soundEnabled)
         } header: {
-            Text("효과음")
+            Text("Sounds")
         }
     }
 
@@ -254,49 +254,49 @@ struct SettingsView: View {
                 } label: {
                     Image(systemName: "play.fill")
                 }
-                .help("미리 듣기")
+                .help("Preview")
             }
         }
         .disabled(!model.soundEnabled)
     }
 
-    // MARK: 고급
+    // MARK: Advanced
 
     private var advancedSection: some View {
         Section {
-            DisclosureGroup("고급", isExpanded: $showAdvanced) {
+            DisclosureGroup("Advanced", isExpanded: $showAdvanced) {
                 LabeledContent {
                     TextField("", text: $model.tmuxPath, prompt: Text("/opt/homebrew/bin/tmux"))
                         .textFieldStyle(.roundedBorder)
                         .frame(width: 240)
                         .multilineTextAlignment(.leading)
                 } label: {
-                    ItemLabel(title: "tmux 경로", help: "보통은 바꿀 필요가 없습니다.")
+                    ItemLabel(title: "tmux path", help: "Usually no need to change this.")
                 }
                 LabeledContent {
-                    TextField("", text: $model.tmuxSocketName, prompt: Text("기본 서버"))
+                    TextField("", text: $model.tmuxSocketName, prompt: Text("default server"))
                         .textFieldStyle(.roundedBorder)
                         .frame(width: 240)
                         .multilineTextAlignment(.leading)
                 } label: {
-                    ItemLabel(title: "tmux 소켓 (-L)", help: "별도 tmux 서버를 쓸 때만 적습니다.")
+                    ItemLabel(title: "tmux socket (-L)", help: "Only for a separate tmux server.")
                 }
                 CheckRow(
                     state: (model.notificationsAllowed ?? false) ? .ok : .notNeeded,
-                    title: "알림 (선택)",
+                    title: "Notifications (optional)",
                     detail: (model.notificationsAllowed ?? false)
-                        ? "세션이 없을 때 알림을 띄웁니다."
-                        : "꺼져 있으면 메뉴바 아이콘만 잠깐 경고로 바뀝니다."
+                        ? "A banner appears when the tmux session is missing."
+                        : "When off, only the menu-bar icon flashes a warning."
                 ) {
-                    Button("시스템 설정 열기", action: model.openNotificationSettings)
+                    Button("Open System Settings", action: model.openNotificationSettings)
                 }
                 HStack {
                     Spacer()
-                    Button("기본값으로 되돌리기") { model.resetToDefaults() }
+                    Button("Restore Defaults") { model.resetToDefaults() }
                 }
             }
         } footer: {
-            Text("바꾼 내용은 바로 적용되고 자동으로 저장됩니다.")
+            Text("Changes apply immediately and are saved automatically.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -397,7 +397,7 @@ private struct HotkeyRecorder: View {
                 HStack(spacing: 6) {
                     Image(systemName: model.isCapturingHotkey ? "record.circle" : "keyboard")
                         .foregroundStyle(model.isCapturingHotkey ? Color.red : Color.secondary)
-                    Text(model.isCapturingHotkey ? "키를 누르세요…" : model.hotkey.displayName)
+                    Text(model.isCapturingHotkey ? "Press a key…" : model.hotkey.displayName)
                         .fontWeight(.medium)
                 }
                 .frame(minWidth: 170)
@@ -414,10 +414,10 @@ private struct HotkeyRecorder: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("클릭한 뒤 쓸 키를 누르세요 (Esc로 취소)")
+            .help("Click, then press the key to use (Esc cancels)")
 
             if model.isCapturingHotkey {
-                Button("취소") { model.cancelHotkeyCapture() }
+                Button("Cancel") { model.cancelHotkeyCapture() }
             }
         }
     }

@@ -126,8 +126,8 @@ check(ClaudeVoiceSettings.read(from: voiceURL) == .notConfigured, "missing setti
 
 // MARK: Feedback sounds (loaded only, never played)
 
-check(SoundCatalog.makeSound("synth.tick") != nil, "synthesized 띡 sound loads")
-check(SoundCatalog.makeSound("synth.tock") != nil, "synthesized 똑 sound loads")
+check(SoundCatalog.makeSound("synth.tick") != nil, "synthesized tick sound loads")
+check(SoundCatalog.makeSound("synth.tock") != nil, "synthesized tock sound loads")
 if let tick = SoundCatalog.makeSound("synth.tick") {
     check(abs(tick.duration - 0.06) < 0.01, "synthesized sound has the expected length (\(tick.duration) s)")
 }

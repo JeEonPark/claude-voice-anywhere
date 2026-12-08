@@ -136,11 +136,11 @@ final class SettingsModel: ObservableObject {
 
     var voiceModeDetail: String {
         switch voiceMode {
-        case .tap: return "tap 모드로 설정되어 있습니다."
-        case .otherMode(let mode): return "현재 \(mode) 모드입니다. tap 모드여야 합니다."
-        case .disabled: return "음성 입력이 꺼져 있습니다."
-        case .notConfigured: return "음성 모드 설정을 찾지 못했습니다."
-        case .unreadable: return "~/.claude/settings.json을 읽지 못했습니다."
+        case .tap: return "Voice mode is tap."
+        case .otherMode(let mode): return "Voice mode is \(mode); it needs to be tap."
+        case .disabled: return "Voice dictation is turned off."
+        case .notConfigured: return "No voice mode is set."
+        case .unreadable: return "Could not read ~/.claude/settings.json."
         }
     }
 
@@ -203,7 +203,7 @@ final class SettingsModel: ObservableObject {
                 switch result {
                 case .success(let names):
                     self.sessions = names
-                    self.sessionsError = names.isEmpty ? "실행 중인 tmux 세션이 없습니다." : nil
+                    self.sessionsError = names.isEmpty ? "No tmux sessions are running." : nil
                 case .failure(let error):
                     self.sessions = []
                     self.sessionsError = error.message
@@ -300,7 +300,7 @@ final class SettingsModel: ObservableObject {
             if captureCandidate != nil {
                 // Modifier + key is a combination, which is not supported.
                 captureCandidate = nil
-                captureHint = "조합 키는 쓸 수 없습니다. 키 하나만 눌렀다 떼세요."
+                captureHint = "Key combinations are not supported. Press and release one key on its own."
                 return
             }
             if event.keyCode == 53 {  // Escape
@@ -310,7 +310,7 @@ final class SettingsModel: ObservableObject {
             if let key = Hotkey.from(keyCode: event.keyCode), !key.isModifier {
                 finishCapture(with: key)
             } else {
-                captureHint = "글자를 입력하는 키는 쓸 수 없습니다. 오른쪽 ⌥ 같은 modifier 키 하나나 F1–F20을 누르세요."
+                captureHint = "That key types text. Use a single modifier (e.g. right ⌥) or F1–F20."
             }
 
         default:

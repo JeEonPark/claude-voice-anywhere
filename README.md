@@ -9,8 +9,8 @@ watches a global hotkey:
 
 - **hold** the hotkey (default: **Right ⌥ Option** on its own) for at least the
   minimum hold time (default 0.3 s, can be 0) → sends one `Space` to the tmux
-  target and plays a short start click ("띡")
-- **release** it → sends the second `Space` and plays a stop click ("똑")
+  target and plays a short start sound ("tick")
+- **release** it → sends the second `Space` and plays a stop sound ("tock")
 
 Presses shorter than the minimum hold send nothing and stay silent. With a
 minimum hold of 0 s every press starts right away. Once the first Space has
@@ -55,7 +55,7 @@ Ad-hoc signed, macOS 14+. The app icon is drawn in code by
 open "/Applications/Claude Voice Anywhere.app"
 ```
 
-Quit from the menu-bar icon → **종료**, or `pkill -x ClaudeVoiceAnywhere`.
+Quit from the menu-bar icon → **Quit**, or `pkill -x ClaudeVoiceAnywhere`.
 Both send the stop Space first if a recording is in progress. Opening the app
 again while it runs shows the Settings window.
 
@@ -68,27 +68,27 @@ Menu-bar icon states:
 | mic with slash | waiting for the Input Monitoring / Accessibility permission |
 | warning triangle (3 s) | a problem, e.g. the tmux session was not found |
 
-## Settings window (Korean UI)
+## Settings window
 
-Menu-bar icon → **설정…** (⌘,). Every change applies immediately (the hotkey
+Menu-bar icon → **Settings…** (⌘,). Every change applies immediately (the hotkey
 is re-registered on the spot) and is saved in UserDefaults
 (`local.ClaudeVoiceAnywhere`). There is no file to edit.
 
-- **준비 상태**: checklist with ✓ / ! and a fix button per line: Input
+- **Readiness**: checklist with ✓ / ! and a fix button per line: Input
   Monitoring, Accessibility (marked "not needed" when the hotkey does not need
   it), tmux session running, and Claude Code voice mode = tap. The voice mode
   is read from `~/.claude/settings.json` (only `voice.enabled`, `voice.mode`
   and the older `voiceEnabled`; the file is never written). If it is not tap,
-  the row says 「Claude Code에서 `/voice tap` 을 입력하세요」 with a copy button.
-- **사용 방법**: hold → speak → release → sent.
-- **단축키**: recorder (click, then press one key; single modifiers such as
+  the row says "Type `/voice tap` in Claude Code." with a copy button.
+- **How to use**: hold → speak → release → sent.
+- **Hotkey**: recorder (click, then press one key; single modifiers such as
   right ⌥ work, as do F1–F20 and JIS かな/英数; keys that type text are
   refused; push-to-talk is paused while recording) and the minimum hold
   slider (0.0–1.0 s).
-- **전송 대상**: picker from `tmux list-sessions` with refresh, plus free text.
-- **효과음**: on/off, start and stop sound (three tones synthesized in code
+- **Target**: picker from `tmux list-sessions` with refresh, plus free text.
+- **Sounds**: on/off, start and stop sound (three tones synthesized in code
   plus the macOS system sounds) with preview buttons, volume.
-- **고급** (collapsed): tmux path, tmux `-L` socket, notification status,
+- **Advanced** (collapsed): tmux path, tmux `-L` socket, notification status,
   restore defaults.
 
 The first version used `~/.config/claude-voice-anywhere/config.json`. If that

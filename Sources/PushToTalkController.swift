@@ -112,14 +112,14 @@ final class PushToTalkController {
                     DispatchQueue.main.async { self.onRecordingChange?(true) }
                 } else {
                     self.log.error("Start Space failed: \(result.summary, privacy: .public)")
-                    self.reportProblem("\(client.target)에 시작 Space를 보내지 못했습니다: \(result.summary)")
+                    self.reportProblem("Could not send the start Space to \(client.target): \(result.summary)")
                 }
             case .missing(let detail):
                 self.log.notice("Session missing: \(detail, privacy: .public)")
-                self.reportProblem("tmux 세션이 없습니다: \"\(client.target)\". 아무것도 보내지 않았습니다.")
+                self.reportProblem("tmux session \"\(client.target)\" not found. Nothing was sent.")
             case .failed(let detail):
                 self.log.error("has-session failed: \(detail, privacy: .public)")
-                self.reportProblem("tmux 확인 실패: \(detail). 아무것도 보내지 않았습니다.")
+                self.reportProblem("tmux check failed: \(detail). Nothing was sent.")
             }
         }
     }
@@ -133,7 +133,7 @@ final class PushToTalkController {
                 self.log.notice("Stop Space sent to \(client.target, privacy: .public)")
             } else {
                 self.log.error("Stop Space failed: \(result.summary, privacy: .public)")
-                self.reportProblem("\(client.target)에 종료 Space를 보내지 못했습니다: \(result.summary)")
+                self.reportProblem("Could not send the stop Space to \(client.target): \(result.summary)")
             }
             DispatchQueue.main.async { self.onRecordingChange?(false) }
         }

@@ -23,7 +23,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             let hosting = NSHostingController(rootView: SettingsView(model: model))
             hosting.sizingOptions = [.preferredContentSize]
             let newWindow = NSWindow(contentViewController: hosting)
-            newWindow.title = "Claude Voice Anywhere 설정"
+            newWindow.title = "Claude Voice Anywhere Settings"
             newWindow.styleMask = [.titled, .closable, .miniaturizable]
             newWindow.isReleasedWhenClosed = false
             newWindow.delegate = self

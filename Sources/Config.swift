@@ -16,7 +16,7 @@ struct Hotkey: Equatable {
     let kind: Kind
     /// Stable identifier, e.g. "rightOption" or "f13".
     let name: String
-    /// Label shown in the UI, e.g. "오른쪽 ⌥ Option".
+    /// Label shown in the UI, e.g. "Right ⌥ Option".
     let displayName: String
 
     var isModifier: Bool {
@@ -43,18 +43,18 @@ struct Hotkey: Equatable {
         Hotkey(keyCode: keyCode, kind: .modifier(deviceMask: mask, genericFlag: flag), name: name, displayName: display)
     }
 
-    static let rightOption = modifier(61, deviceRightOption, .maskAlternate, "rightOption", "오른쪽 ⌥ Option")
+    static let rightOption = modifier(61, deviceRightOption, .maskAlternate, "rightOption", "Right ⌥ Option")
 
     static let modifierKeys: [Hotkey] = [
         rightOption,
-        modifier(58, deviceLeftOption, .maskAlternate, "leftOption", "왼쪽 ⌥ Option"),
-        modifier(54, deviceRightCommand, .maskCommand, "rightCommand", "오른쪽 ⌘ Command"),
-        modifier(55, deviceLeftCommand, .maskCommand, "leftCommand", "왼쪽 ⌘ Command"),
-        modifier(62, deviceRightControl, .maskControl, "rightControl", "오른쪽 ⌃ Control"),
-        modifier(59, deviceLeftControl, .maskControl, "leftControl", "왼쪽 ⌃ Control"),
-        modifier(60, deviceRightShift, .maskShift, "rightShift", "오른쪽 ⇧ Shift"),
-        modifier(56, deviceLeftShift, .maskShift, "leftShift", "왼쪽 ⇧ Shift"),
-        modifier(63, CGEventFlags.maskSecondaryFn.rawValue, .maskSecondaryFn, "fn", "fn (🌐 지구본)"),
+        modifier(58, deviceLeftOption, .maskAlternate, "leftOption", "Left ⌥ Option"),
+        modifier(54, deviceRightCommand, .maskCommand, "rightCommand", "Right ⌘ Command"),
+        modifier(55, deviceLeftCommand, .maskCommand, "leftCommand", "Left ⌘ Command"),
+        modifier(62, deviceRightControl, .maskControl, "rightControl", "Right ⌃ Control"),
+        modifier(59, deviceLeftControl, .maskControl, "leftControl", "Left ⌃ Control"),
+        modifier(60, deviceRightShift, .maskShift, "rightShift", "Right ⇧ Shift"),
+        modifier(56, deviceLeftShift, .maskShift, "leftShift", "Left ⇧ Shift"),
+        modifier(63, CGEventFlags.maskSecondaryFn.rawValue, .maskSecondaryFn, "fn", "fn (🌐 Globe)"),
     ]
 
     /// Regular keys allowed as a hotkey. Only keys that do not type text,
@@ -67,8 +67,8 @@ struct Hotkey: Equatable {
         var keys = functionKeyCodes.enumerated().map { index, code in
             Hotkey(keyCode: code, kind: .key, name: "f\(index + 1)", displayName: "F\(index + 1)")
         }
-        keys.append(Hotkey(keyCode: 104, kind: .key, name: "jisKana", displayName: "かな (JIS)"))
-        keys.append(Hotkey(keyCode: 102, kind: .key, name: "jisEisu", displayName: "英数 (JIS)"))
+        keys.append(Hotkey(keyCode: 104, kind: .key, name: "jisKana", displayName: "かな (JIS Kana)"))
+        keys.append(Hotkey(keyCode: 102, kind: .key, name: "jisEisu", displayName: "英数 (JIS Eisu)"))
         return keys
     }()
 

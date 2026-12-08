@@ -265,7 +265,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             button.image = nil
             button.title = StatusIcons.fallbackTitle(for: state)
         }
-        button.toolTip = "Claude Voice Anywhere: \(settings.hotkey.displayName) 키를 누른 채 말하면 \(settings.tmuxTarget)에 전송"
+        button.toolTip = "Claude Voice Anywhere: hold \(settings.hotkey.displayName) and speak to send to \(settings.tmuxTarget)"
     }
 
     private func showProblem(_ message: String) {
@@ -300,28 +300,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.removeAllItems()
         let current = settings
 
-        menu.addItem(disabledItem("전송 대상: \(current.tmuxTarget)"))
+        menu.addItem(disabledItem("Target: \(current.tmuxTarget)"))
         let hold =
             current.minHoldSeconds <= 0
-            ? "누르는 즉시 시작" : "\(String(format: "%.1f", current.minHoldSeconds))초 이상"
-        menu.addItem(disabledItem("단축키: \(current.hotkey.displayName) 누르고 있기 (\(hold))"))
+            ? "starts immediately" : "≥ \(String(format: "%.1f", current.minHoldSeconds)) s"
+        menu.addItem(disabledItem("Hotkey: hold \(current.hotkey.displayName) (\(hold))"))
 
         if isRecording {
-            menu.addItem(disabledItem("상태: 녹음 중…"))
+            menu.addItem(disabledItem("Status: recording…"))
         } else if isListening {
-            menu.addItem(disabledItem("상태: 준비됨"))
+            menu.addItem(disabledItem("Status: ready"))
         } else {
-            let needed = current.hotkey.isModifier ? "입력 모니터링" : "손쉬운 사용"
-            menu.addItem(disabledItem("상태: \(needed) 권한 필요"))
+            let needed = current.hotkey.isModifier ? "Input Monitoring" : "Accessibility"
+            menu.addItem(disabledItem("Status: waiting for \(needed) permission"))
         }
         if let lastProblem {
-            menu.addItem(disabledItem("최근 문제: \(lastProblem)"))
+            menu.addItem(disabledItem("Last problem: \(lastProblem)"))
         }
 
         menu.addItem(.separator())
-        menu.addItem(actionItem("설정…", #selector(openSettings), key: ","))
+        menu.addItem(actionItem("Settings…", #selector(openSettings), key: ","))
         menu.addItem(.separator())
-        let quit = NSMenuItem(title: "종료", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let quit = NSMenuItem(title: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         quit.target = NSApp
         menu.addItem(quit)
     }

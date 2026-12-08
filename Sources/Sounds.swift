@@ -18,9 +18,9 @@ enum SoundCatalog {
     }
 
     private static let tones: [String: (label: String, tone: Tone)] = [
-        "synth.tick": ("띡 (짧고 높은 음)", Tone(startHz: 2300, endHz: 2100, duration: 0.06, decay: 0.018, amplitude: 0.55)),
-        "synth.tock": ("똑 (짧고 낮은 음)", Tone(startHz: 1150, endHz: 720, duration: 0.07, decay: 0.022, amplitude: 0.6)),
-        "synth.blip": ("삑 (부드러운 음)", Tone(startHz: 1320, endHz: 1320, duration: 0.11, decay: 0.045, amplitude: 0.45)),
+        "synth.tick": ("Tick (short, high)", Tone(startHz: 2300, endHz: 2100, duration: 0.06, decay: 0.018, amplitude: 0.55)),
+        "synth.tock": ("Tock (short, low)", Tone(startHz: 1150, endHz: 720, duration: 0.07, decay: 0.022, amplitude: 0.6)),
+        "synth.blip": ("Blip (soft)", Tone(startHz: 1320, endHz: 1320, duration: 0.11, decay: 0.045, amplitude: 0.45)),
     ]
 
     private static let systemDirectory = "/System/Library/Sounds"
@@ -32,7 +32,7 @@ enum SoundCatalog {
         let files = (try? FileManager.default.contentsOfDirectory(atPath: systemDirectory)) ?? []
         let system = files.filter { $0.hasSuffix(".aiff") }.sorted().map { file -> Option in
             let name = String(file.dropLast(".aiff".count))
-            return Option(id: "system.\(name)", label: "\(name) (시스템)")
+            return Option(id: "system.\(name)", label: "\(name) (system)")
         }
         return synthesized + system
     }
