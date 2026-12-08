@@ -71,14 +71,13 @@ struct SettingsView: View {
             }
 
             CheckRow(
-                state: model.voiceMode == .tap ? .ok : .problem,
-                title: "Claude Code voice mode is tap",
-                detail: model.voiceMode == .tap
-                    ? model.voiceModeDetail
-                    : "\(model.voiceModeDetail) Type `/voice tap` in Claude Code."
+                state: model.voiceConfig.mode.isUsable ? .ok : .problem,
+                title: "Claude Code voice mode: \(model.voiceModeName)",
+                detail: model.voiceModeDetail
             ) {
-                if model.voiceMode != .tap {
-                    Button(model.voiceCommandCopied ? "Copied ✓" : "Copy /voice tap") { model.copyVoiceCommand() }
+                if !model.voiceConfig.mode.isUsable {
+                    copyButton("/voice tap")
+                    copyButton("/voice hold")
                 }
                 Button("Check Again") { model.refreshVoiceMode() }
             }
@@ -89,6 +88,10 @@ struct SettingsView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
+    }
+
+    private func copyButton(_ command: String) -> some View {
+        Button(model.copiedCommand == command ? "Copied ✓" : "Copy \(command)") { model.copyCommand(command) }
     }
 
     private var summaryBanner: some View {
@@ -126,20 +129,40 @@ struct SettingsView: View {
     private var howToSection: some View {
         Section {
             VStack(alignment: .leading, spacing: 8) {
-                StepRow(number: 1, text: "Make sure the prompt in \(model.targetSessionName) is empty.")
-                StepRow(
-                    number: 2,
-                    text: "Hold \(model.hotkey.displayName) and speak." + (model.soundEnabled ? " (start sound)" : ""))
-                StepRow(number: 3, text: "Release the key to send what you said." + (model.soundEnabled ? " (stop sound)" : ""))
+                switch model.voiceConfig.mode {
+                case .hold:
+                    StepRow(
+                        number: 1,
+                        text: "Hold \(model.hotkey.displayName) and speak." + (model.soundEnabled ? " (start sound)" : ""))
+                    StepRow(
+                        number: 2,
+                        text: "Release the key. Claude Code transcribes what you said into its prompt."
+                            + (model.soundEnabled ? " (stop sound)" : ""))
+                    StepRow(
+                        number: 3,
+                        text: model.voiceConfig.autoSubmit
+                            ? "Claude Code sends it by itself (auto-submit is on)."
+                            : "The app presses Enter once the transcript is in the prompt.")
+                default:
+                    StepRow(number: 1, text: "Make sure the prompt in \(model.targetSessionName) is empty.")
+                    StepRow(
+                        number: 2,
+                        text: "Hold \(model.hotkey.displayName) and speak." + (model.soundEnabled ? " (start sound)" : ""))
+                    StepRow(number: 3, text: "Release the key to send what you said." + (model.soundEnabled ? " (stop sound)" : ""))
+                }
                 StepRow(
                     number: 4,
                     text: model.minHoldSeconds <= 0
-                        ? "The minimum hold is 0 s, so every press starts recording immediately."
+                        ? "The minimum hold is 0 s, so every press starts right away."
                         : "Presses shorter than \(holdText), or together with other keys, send nothing.")
             }
             .padding(.vertical, 2)
         } header: {
             Text("How to use")
+        } footer: {
+            Text("The app follows Claude Code's voice mode (currently \(model.voiceModeName)). Switch it in Claude Code with `/voice tap` or `/voice hold`; the app picks it up automatically.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 
@@ -147,6 +170,12 @@ struct SettingsView: View {
 
     private var hotkeySection: some View {
         Section {
+            LabeledContent {
+                Text(model.voiceModeName)
+                    .foregroundStyle(model.voiceConfig.mode.isUsable ? Color.primary : Color.orange)
+            } label: {
+                ItemLabel(title: "Mode", help: "Follows Claude Code's voice mode (/voice tap or /voice hold). Not set here.")
+            }
             LabeledContent {
                 HotkeyRecorder(model: model)
             } label: {
@@ -265,6 +294,37 @@ struct SettingsView: View {
     private var advancedSection: some View {
         Section {
             DisclosureGroup("Advanced", isExpanded: $showAdvanced) {
+                Toggle(isOn: $model.checkPaneState) {
+                    ItemLabel(
+                        title: "Check Claude Code's screen",
+                        help: "Reads the target pane (read-only) to see whether Claude Code is recording or still transcribing, so a quick tap cannot leave a recording running. Turn off only if it misbehaves.")
+                }
+                LabeledContent {
+                    HStack(spacing: 10) {
+                        Slider(value: $model.minStartStopGap, in: AppSettings.minStartStopGapRange, step: 0.1)
+                            .frame(width: 160)
+                        Text(String(format: "%.1f s", model.minStartStopGap))
+                            .monospacedDigit()
+                            .frame(width: 48, alignment: .trailing)
+                    }
+                } label: {
+                    ItemLabel(
+                        title: "Tap mode: minimum start-to-stop time",
+                        help: "After a quick tap, the stop Space waits until this long after the start Space.")
+                }
+                LabeledContent {
+                    HStack(spacing: 10) {
+                        Slider(value: $model.holdRepeatInterval, in: AppSettings.holdRepeatIntervalRange, step: 0.01)
+                            .frame(width: 160)
+                        Text(String(format: "%.0f ms", model.holdRepeatInterval * 1000))
+                            .monospacedDigit()
+                            .frame(width: 48, alignment: .trailing)
+                    }
+                } label: {
+                    ItemLabel(
+                        title: "Hold mode: Space repeat interval",
+                        help: "How often Space is sent while the key is held, like key auto-repeat. Claude Code stops 200 ms after the last one.")
+                }
                 LabeledContent {
                     TextField("", text: $model.tmuxPath, prompt: Text("/opt/homebrew/bin/tmux"))
                         .textFieldStyle(.roundedBorder)

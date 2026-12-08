@@ -51,7 +51,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
     // Keep the readiness checklist fresh while the window is open, so granting
     // a permission or running `/voice tap` shows up without a reload.
-    // Permissions every 1.5 s; tmux sessions and the voice mode every 4.5 s.
+    // Permissions and the voice mode every 1.5 s; tmux sessions every 4.5 s.
     private var statusTicks = 0
 
     private func startStatusTimer() {
@@ -64,10 +64,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
     @objc private func statusTimerFired() {
         model.refreshPermissionStatus()
+        model.refreshVoiceMode()
         statusTicks += 1
         if statusTicks % 3 == 0 {
             model.refreshSessions()
-            model.refreshVoiceMode()
         }
     }
 

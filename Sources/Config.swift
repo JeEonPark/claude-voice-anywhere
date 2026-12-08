@@ -114,8 +114,23 @@ struct AppSettings: Equatable {
     var stopSound: String
     /// 0...1
     var soundVolume: Double
+    /// Minimum time between the start and the stop Space, so a quick tap
+    /// cannot stop Claude Code before its recording has settled.
+    var minStartStopGap: Double
+    /// Read Claude Code's footer (tmux capture-pane, read-only) to stay in
+    /// sync with its dictation state.
+    var checkPaneState: Bool
+    /// Hold mode: seconds between repeated Spaces while the hotkey is held.
+    var holdRepeatInterval: Double
 
     static let defaultTmuxTarget = "mykanban-secretary"
+    static let defaultMinStartStopGap = 0.5
+    /// At least 0.2 s: Claude Code treats a Space within 120 ms of the previous
+    /// one as key repeat.
+    static let minStartStopGapRange: ClosedRange<Double> = 0.2...2.0
+    static let defaultHoldRepeatInterval = 0.04
+    /// Claude Code ends a hold-mode recording 200 ms after the last Space.
+    static let holdRepeatIntervalRange: ClosedRange<Double> = 0.02...0.15
     static let defaultMinHoldSeconds = 0.3
     /// 0 means every press starts dictation immediately.
     static let minHoldRange: ClosedRange<Double> = 0.0...1.0
@@ -134,11 +149,20 @@ struct AppSettings: Equatable {
             hotkey: .rightOption, tmuxTarget: defaultTmuxTarget, minHoldSeconds: defaultMinHoldSeconds,
             tmuxPath: defaultTmuxPath, tmuxSocketName: "",
             soundEnabled: true, startSound: defaultStartSound, stopSound: defaultStopSound,
-            soundVolume: defaultSoundVolume)
+            soundVolume: defaultSoundVolume, minStartStopGap: defaultMinStartStopGap, checkPaneState: true,
+            holdRepeatInterval: defaultHoldRepeatInterval)
     }
 
     static func clampHold(_ value: Double) -> Double {
         min(max(value, minHoldRange.lowerBound), minHoldRange.upperBound)
+    }
+
+    static func clampGap(_ value: Double) -> Double {
+        min(max(value, minStartStopGapRange.lowerBound), minStartStopGapRange.upperBound)
+    }
+
+    static func clampRepeat(_ value: Double) -> Double {
+        min(max(value, holdRepeatIntervalRange.lowerBound), holdRepeatIntervalRange.upperBound)
     }
 }
 
@@ -154,6 +178,9 @@ enum SettingsStorage {
         static let startSound = "startSound"
         static let stopSound = "stopSound"
         static let soundVolume = "soundVolume"
+        static let minStartStopGap = "minStartStopGap"
+        static let checkPaneState = "checkPaneState"
+        static let holdRepeatInterval = "holdRepeatInterval"
         static let legacyConfigImported = "legacyConfigImported"
     }
 
@@ -194,6 +221,15 @@ enum SettingsStorage {
         if let volume = defaults.object(forKey: Key.soundVolume) as? Double {
             settings.soundVolume = min(max(volume, 0), 1)
         }
+        if let gap = defaults.object(forKey: Key.minStartStopGap) as? Double {
+            settings.minStartStopGap = AppSettings.clampGap(gap)
+        }
+        if let check = defaults.object(forKey: Key.checkPaneState) as? Bool {
+            settings.checkPaneState = check
+        }
+        if let interval = defaults.object(forKey: Key.holdRepeatInterval) as? Double {
+            settings.holdRepeatInterval = AppSettings.clampRepeat(interval)
+        }
         return settings
     }
 
@@ -207,6 +243,9 @@ enum SettingsStorage {
         defaults.set(settings.startSound, forKey: Key.startSound)
         defaults.set(settings.stopSound, forKey: Key.stopSound)
         defaults.set(settings.soundVolume, forKey: Key.soundVolume)
+        defaults.set(settings.minStartStopGap, forKey: Key.minStartStopGap)
+        defaults.set(settings.checkPaneState, forKey: Key.checkPaneState)
+        defaults.set(settings.holdRepeatInterval, forKey: Key.holdRepeatInterval)
     }
 
     private struct LegacyFile: Decodable {

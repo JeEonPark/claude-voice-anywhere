@@ -33,6 +33,15 @@ final class SettingsModel: ObservableObject {
     @Published var soundVolume: Double {
         didSet { if soundVolume != oldValue { settingsDidChange() } }
     }
+    @Published var minStartStopGap: Double {
+        didSet { if minStartStopGap != oldValue { settingsDidChange() } }
+    }
+    @Published var checkPaneState: Bool {
+        didSet { if checkPaneState != oldValue { settingsDidChange() } }
+    }
+    @Published var holdRepeatInterval: Double {
+        didSet { if holdRepeatInterval != oldValue { settingsDidChange() } }
+    }
 
     @Published private(set) var sessions: [String] = []
     @Published private(set) var sessionsLoaded = false
@@ -43,14 +52,14 @@ final class SettingsModel: ObservableObject {
     @Published private(set) var accessibilityGranted = false
     @Published private(set) var notificationsAllowed: Bool?
     @Published private(set) var listenerRunning = false
-    @Published private(set) var voiceMode: ClaudeVoiceMode = .notConfigured
-    @Published private(set) var voiceCommandCopied = false
+    @Published private(set) var voiceConfig = ClaudeVoiceConfig(mode: .disabled, autoSubmit: false)
+    /// The command most recently copied ("/voice tap" or "/voice hold"), shown as "Copied".
+    @Published private(set) var copiedCommand: String?
 
     @Published private(set) var isCapturingHotkey = false
     @Published private(set) var captureHint: String?
 
     let soundOptions = SoundCatalog.options
-    static let voiceCommand = "/voice tap"
 
     /// Called with the new settings after every change.
     var onChange: ((AppSettings) -> Void)?
@@ -77,6 +86,10 @@ final class SettingsModel: ObservableObject {
         startSound = settings.startSound
         stopSound = settings.stopSound
         soundVolume = settings.soundVolume
+        minStartStopGap = settings.minStartStopGap
+        checkPaneState = settings.checkPaneState
+        holdRepeatInterval = settings.holdRepeatInterval
+        voiceConfig = ClaudeVoiceSettings.read()
     }
 
     var settings: AppSettings {
@@ -89,7 +102,10 @@ final class SettingsModel: ObservableObject {
             soundEnabled: soundEnabled,
             startSound: startSound,
             stopSound: stopSound,
-            soundVolume: min(max(soundVolume, 0), 1))
+            soundVolume: min(max(soundVolume, 0), 1),
+            minStartStopGap: AppSettings.clampGap(minStartStopGap),
+            checkPaneState: checkPaneState,
+            holdRepeatInterval: AppSettings.clampRepeat(holdRepeatInterval))
     }
 
     private func settingsDidChange() {
@@ -108,6 +124,9 @@ final class SettingsModel: ObservableObject {
         startSound = d.startSound
         stopSound = d.stopSound
         soundVolume = d.soundVolume
+        minStartStopGap = d.minStartStopGap
+        checkPaneState = d.checkPaneState
+        holdRepeatInterval = d.holdRepeatInterval
     }
 
     /// Refreshes everything the readiness checklist shows.
@@ -130,34 +149,55 @@ final class SettingsModel: ObservableObject {
         if inputMonitoringRequired && !inputMonitoringReady { count += 1 }
         if accessibilityRequired && !accessibilityGranted { count += 1 }
         if !isTargetRunning { count += 1 }
-        if voiceMode != .tap { count += 1 }
+        if !voiceConfig.mode.isUsable { count += 1 }
         return count
     }
 
+    /// Short name of the detected mode for the UI.
+    var voiceModeName: String {
+        switch voiceConfig.mode {
+        case .tap: return "Tap"
+        case .hold: return "Hold"
+        case .disabled: return "Off"
+        case .otherMode(let mode): return "Unknown (\(mode))"
+        case .unreadable: return "Unknown"
+        }
+    }
+
     var voiceModeDetail: String {
-        switch voiceMode {
-        case .tap: return "Voice mode is tap."
-        case .otherMode(let mode): return "Voice mode is \(mode); it needs to be tap."
-        case .disabled: return "Voice dictation is turned off."
-        case .notConfigured: return "No voice mode is set."
-        case .unreadable: return "Could not read ~/.claude/settings.json."
+        switch voiceConfig.mode {
+        case .tap:
+            return "Claude Code uses tap mode, so the app sends a start Space and a stop Space."
+        case .hold:
+            return voiceConfig.autoSubmit
+                ? "Claude Code uses hold mode with auto-submit, so the app repeats Space while you hold the key."
+                : "Claude Code uses hold mode, so the app repeats Space while you hold the key and presses Enter when the transcript is in."
+        case .disabled:
+            return "Voice mode is off. Type `/voice tap` or `/voice hold` in Claude Code."
+        case .otherMode(let mode):
+            return "Voice mode \"\(mode)\" is not supported. Type `/voice tap` or `/voice hold` in Claude Code."
+        case .unreadable:
+            return "Could not read ~/.claude/settings.json. Type `/voice tap` or `/voice hold` in Claude Code."
         }
     }
 
     func refreshVoiceMode() {
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let mode = ClaudeVoiceSettings.read()
-            DispatchQueue.main.async { self?.voiceMode = mode }
+            let config = ClaudeVoiceSettings.read()
+            DispatchQueue.main.async {
+                guard let self, self.voiceConfig != config else { return }
+                self.voiceConfig = config
+            }
         }
     }
 
-    func copyVoiceCommand() {
+    func copyCommand(_ command: String) {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
-        pasteboard.setString(Self.voiceCommand, forType: .string)
-        voiceCommandCopied = true
+        pasteboard.setString(command, forType: .string)
+        copiedCommand = command
         copiedResetWork?.cancel()
-        let work = DispatchWorkItem { [weak self] in self?.voiceCommandCopied = false }
+        let work = DispatchWorkItem { [weak self] in self?.copiedCommand = nil }
         copiedResetWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: work)
     }

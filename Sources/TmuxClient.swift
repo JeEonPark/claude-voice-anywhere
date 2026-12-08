@@ -77,10 +77,34 @@ struct TmuxClient {
 
     /// `tmux send-keys -t =<target> Space`
     func sendSpace() -> RunResult {
+        sendKey("Space")
+    }
+
+    /// `tmux send-keys -t =<target> Enter`
+    func sendEnter() -> RunResult {
+        sendKey("Enter")
+    }
+
+    private func sendKey(_ key: String) -> RunResult {
         guard Self.isValidTarget(target) else {
             return RunResult(exitCode: nil, stderr: "", error: "No tmux target is set")
         }
-        return run(["send-keys", "-t", exactPaneTarget, "Space"])
+        return run(["send-keys", "-t", exactPaneTarget, key])
+    }
+
+    /// `tmux capture-pane -p -t =<target>` (read-only), parsed for Claude
+    /// Code's voice indicator and prompt text.
+    func paneSnapshot() -> PaneSnapshot {
+        guard Self.isValidTarget(target) else {
+            return PaneSnapshot(state: .unavailable("No tmux target is set"), prompt: nil)
+        }
+        let result = run(["capture-pane", "-p", "-t", exactPaneTarget])
+        guard result.succeeded else { return PaneSnapshot(state: .unavailable(result.summary), prompt: nil) }
+        return ClaudeFooter.snapshot(fromPane: result.stdout)
+    }
+
+    func paneVoiceState() -> PaneVoiceState {
+        paneSnapshot().state
     }
 
     /// `tmux list-sessions -F #{session_name}`. No running server counts as

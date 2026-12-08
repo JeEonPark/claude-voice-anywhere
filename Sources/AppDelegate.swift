@@ -52,6 +52,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.menu = menu
 
         controller = PushToTalkController(tmux: makeTmuxClient(settings), minHoldSeconds: settings.minHoldSeconds)
+        controller.minStartStopGap = settings.minStartStopGap
+        controller.checkPaneState = settings.checkPaneState
+        controller.holdRepeatInterval = settings.holdRepeatInterval
         controller.onRecordingChange = { [weak self] recording in
             guard let self else { return }
             self.isRecording = recording
@@ -119,6 +122,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func apply(_ newSettings: AppSettings) {
         controller.tmux = makeTmuxClient(newSettings)
         controller.minHoldSeconds = newSettings.minHoldSeconds
+        controller.minStartStopGap = newSettings.minStartStopGap
+        controller.checkPaneState = newSettings.checkPaneState
+        controller.holdRepeatInterval = newSettings.holdRepeatInterval
         if !capturingHotkey, monitor?.hotkey != newSettings.hotkey {
             controller.finishNow()
             didRequestPermission = false
@@ -301,6 +307,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let current = settings
 
         menu.addItem(disabledItem("Target: \(current.tmuxTarget)"))
+        // The mode follows Claude Code's own voice setting (read-only).
+        let voice = ClaudeVoiceSettings.read()
+        let modeText: String
+        switch voice.mode {
+        case .tap: modeText = "Mode: Tap (from Claude Code)"
+        case .hold: modeText = "Mode: Hold (from Claude Code)"
+        default: modeText = "Mode: voice is off in Claude Code"
+        }
+        menu.addItem(disabledItem(modeText))
         let hold =
             current.minHoldSeconds <= 0
             ? "starts immediately" : "≥ \(String(format: "%.1f", current.minHoldSeconds)) s"
