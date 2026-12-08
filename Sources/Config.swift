@@ -16,7 +16,7 @@ struct Hotkey: Equatable {
     let kind: Kind
     /// Stable identifier, e.g. "rightOption" or "f13".
     let name: String
-    /// Human-readable label, e.g. "Right ⌥ Option".
+    /// Label shown in the UI, e.g. "오른쪽 ⌥ Option".
     let displayName: String
 
     var isModifier: Bool {
@@ -43,18 +43,18 @@ struct Hotkey: Equatable {
         Hotkey(keyCode: keyCode, kind: .modifier(deviceMask: mask, genericFlag: flag), name: name, displayName: display)
     }
 
-    static let rightOption = modifier(61, deviceRightOption, .maskAlternate, "rightOption", "Right ⌥ Option")
+    static let rightOption = modifier(61, deviceRightOption, .maskAlternate, "rightOption", "오른쪽 ⌥ Option")
 
     static let modifierKeys: [Hotkey] = [
         rightOption,
-        modifier(58, deviceLeftOption, .maskAlternate, "leftOption", "Left ⌥ Option"),
-        modifier(54, deviceRightCommand, .maskCommand, "rightCommand", "Right ⌘ Command"),
-        modifier(55, deviceLeftCommand, .maskCommand, "leftCommand", "Left ⌘ Command"),
-        modifier(62, deviceRightControl, .maskControl, "rightControl", "Right ⌃ Control"),
-        modifier(59, deviceLeftControl, .maskControl, "leftControl", "Left ⌃ Control"),
-        modifier(60, deviceRightShift, .maskShift, "rightShift", "Right ⇧ Shift"),
-        modifier(56, deviceLeftShift, .maskShift, "leftShift", "Left ⇧ Shift"),
-        modifier(63, CGEventFlags.maskSecondaryFn.rawValue, .maskSecondaryFn, "fn", "fn (Globe)"),
+        modifier(58, deviceLeftOption, .maskAlternate, "leftOption", "왼쪽 ⌥ Option"),
+        modifier(54, deviceRightCommand, .maskCommand, "rightCommand", "오른쪽 ⌘ Command"),
+        modifier(55, deviceLeftCommand, .maskCommand, "leftCommand", "왼쪽 ⌘ Command"),
+        modifier(62, deviceRightControl, .maskControl, "rightControl", "오른쪽 ⌃ Control"),
+        modifier(59, deviceLeftControl, .maskControl, "leftControl", "왼쪽 ⌃ Control"),
+        modifier(60, deviceRightShift, .maskShift, "rightShift", "오른쪽 ⇧ Shift"),
+        modifier(56, deviceLeftShift, .maskShift, "leftShift", "왼쪽 ⇧ Shift"),
+        modifier(63, CGEventFlags.maskSecondaryFn.rawValue, .maskSecondaryFn, "fn", "fn (🌐 지구본)"),
     ]
 
     /// Regular keys allowed as a hotkey. Only keys that do not type text,
@@ -67,8 +67,8 @@ struct Hotkey: Equatable {
         var keys = functionKeyCodes.enumerated().map { index, code in
             Hotkey(keyCode: code, kind: .key, name: "f\(index + 1)", displayName: "F\(index + 1)")
         }
-        keys.append(Hotkey(keyCode: 104, kind: .key, name: "jisKana", displayName: "かな (JIS Kana)"))
-        keys.append(Hotkey(keyCode: 102, kind: .key, name: "jisEisu", displayName: "英数 (JIS Eisu)"))
+        keys.append(Hotkey(keyCode: 104, kind: .key, name: "jisKana", displayName: "かな (JIS)"))
+        keys.append(Hotkey(keyCode: 102, kind: .key, name: "jisEisu", displayName: "英数 (JIS)"))
         return keys
     }()
 
@@ -108,10 +108,20 @@ struct AppSettings: Equatable {
     var tmuxPath: String
     /// Optional `tmux -L` socket name; empty means the default tmux server.
     var tmuxSocketName: String
+    /// Feedback sounds played when the start / stop Space has been sent.
+    var soundEnabled: Bool
+    var startSound: String
+    var stopSound: String
+    /// 0...1
+    var soundVolume: Double
 
     static let defaultTmuxTarget = "mykanban-secretary"
     static let defaultMinHoldSeconds = 0.3
-    static let minHoldRange: ClosedRange<Double> = 0.1...1.0
+    /// 0 means every press starts dictation immediately.
+    static let minHoldRange: ClosedRange<Double> = 0.0...1.0
+    static let defaultStartSound = "synth.tick"
+    static let defaultStopSound = "synth.tock"
+    static let defaultSoundVolume = 0.5
 
     /// First tmux found in the usual install locations.
     static var defaultTmuxPath: String {
@@ -122,7 +132,9 @@ struct AppSettings: Equatable {
     static var defaults: AppSettings {
         AppSettings(
             hotkey: .rightOption, tmuxTarget: defaultTmuxTarget, minHoldSeconds: defaultMinHoldSeconds,
-            tmuxPath: defaultTmuxPath, tmuxSocketName: "")
+            tmuxPath: defaultTmuxPath, tmuxSocketName: "",
+            soundEnabled: true, startSound: defaultStartSound, stopSound: defaultStopSound,
+            soundVolume: defaultSoundVolume)
     }
 
     static func clampHold(_ value: Double) -> Double {
@@ -138,6 +150,10 @@ enum SettingsStorage {
         static let minHoldSeconds = "minHoldSeconds"
         static let tmuxPath = "tmuxPath"
         static let tmuxSocketName = "tmuxSocketName"
+        static let soundEnabled = "soundEnabled"
+        static let startSound = "startSound"
+        static let stopSound = "stopSound"
+        static let soundVolume = "soundVolume"
         static let legacyConfigImported = "legacyConfigImported"
     }
 
@@ -166,6 +182,18 @@ enum SettingsStorage {
         if let socket = defaults.string(forKey: Key.tmuxSocketName) {
             settings.tmuxSocketName = socket
         }
+        if let enabled = defaults.object(forKey: Key.soundEnabled) as? Bool {
+            settings.soundEnabled = enabled
+        }
+        if let sound = defaults.string(forKey: Key.startSound), !sound.isEmpty {
+            settings.startSound = sound
+        }
+        if let sound = defaults.string(forKey: Key.stopSound), !sound.isEmpty {
+            settings.stopSound = sound
+        }
+        if let volume = defaults.object(forKey: Key.soundVolume) as? Double {
+            settings.soundVolume = min(max(volume, 0), 1)
+        }
         return settings
     }
 
@@ -175,6 +203,10 @@ enum SettingsStorage {
         defaults.set(settings.minHoldSeconds, forKey: Key.minHoldSeconds)
         defaults.set(settings.tmuxPath, forKey: Key.tmuxPath)
         defaults.set(settings.tmuxSocketName, forKey: Key.tmuxSocketName)
+        defaults.set(settings.soundEnabled, forKey: Key.soundEnabled)
+        defaults.set(settings.startSound, forKey: Key.startSound)
+        defaults.set(settings.stopSound, forKey: Key.stopSound)
+        defaults.set(settings.soundVolume, forKey: Key.soundVolume)
     }
 
     private struct LegacyFile: Decodable {

@@ -68,7 +68,7 @@ struct TmuxClient {
 
     /// `tmux has-session -t =<session>`
     func sessionStatus() -> SessionStatus {
-        guard Self.isValidTarget(target) else { return .failed("No valid tmux target is set") }
+        guard Self.isValidTarget(target) else { return .failed("tmux 전송 대상이 설정되지 않았습니다") }
         let result = run(["has-session", "-t", exactSessionTarget])
         if result.succeeded { return .exists }
         if result.error == nil, result.exitCode == 1 { return .missing(result.summary) }
@@ -78,7 +78,7 @@ struct TmuxClient {
     /// `tmux send-keys -t =<target> Space`
     func sendSpace() -> RunResult {
         guard Self.isValidTarget(target) else {
-            return RunResult(exitCode: nil, stderr: "", error: "No valid tmux target is set")
+            return RunResult(exitCode: nil, stderr: "", error: "tmux 전송 대상이 설정되지 않았습니다")
         }
         return run(["send-keys", "-t", exactPaneTarget, "Space"])
     }
@@ -133,7 +133,7 @@ struct TmuxClient {
         } catch {
             return RunResult(
                 exitCode: nil, stderr: "",
-                error: "Could not run \(executablePath): \(error.localizedDescription)")
+                error: "tmux를 실행할 수 없습니다 (\(executablePath)): \(error.localizedDescription)")
         }
 
         // Drain stdout while tmux runs so a long listing cannot fill the pipe.
@@ -148,7 +148,7 @@ struct TmuxClient {
         if finished.wait(timeout: .now() + timeout) == .timedOut {
             process.terminate()
             _ = finished.wait(timeout: .now() + 1.0)
-            return RunResult(exitCode: nil, stderr: "", error: "tmux did not respond within \(timeout) s")
+            return RunResult(exitCode: nil, stderr: "", error: "tmux가 \(timeout)초 안에 응답하지 않았습니다")
         }
         _ = drained.wait(timeout: .now() + 1.0)
 

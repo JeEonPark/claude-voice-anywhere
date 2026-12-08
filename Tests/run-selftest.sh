@@ -24,7 +24,8 @@ trap cleanup EXIT
 echo "==> Compiling self-test"
 xcrun swiftc -swift-version 5 -target "$(uname -m)-apple-macos14.0" -o "$WORK/selftest" \
     Sources/Config.swift Sources/HotkeyMonitor.swift Sources/TmuxClient.swift \
-    Sources/PushToTalkController.swift Tests/SelfTest/main.swift
+    Sources/PushToTalkController.swift Sources/ClaudeVoiceSettings.swift Sources/Sounds.swift \
+    Tests/SelfTest/main.swift
 
 echo "==> Starting isolated tmux server (socket $SOCKET)"
 : >"$CAPTURE"

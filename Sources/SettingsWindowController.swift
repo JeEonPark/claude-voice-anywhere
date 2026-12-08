@@ -23,15 +23,14 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             let hosting = NSHostingController(rootView: SettingsView(model: model))
             hosting.sizingOptions = [.preferredContentSize]
             let newWindow = NSWindow(contentViewController: hosting)
-            newWindow.title = "Claude Voice Anywhere"
+            newWindow.title = "Claude Voice Anywhere 설정"
             newWindow.styleMask = [.titled, .closable, .miniaturizable]
             newWindow.isReleasedWhenClosed = false
             newWindow.delegate = self
             newWindow.center()
             window = newWindow
         }
-        model.refreshPermissionStatus()
-        model.refreshSessions()
+        model.refreshAll()
         startStatusTimer()
 
         guard let window else { return }
@@ -50,8 +49,11 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         window?.close()
     }
 
-    // Keep the permission and listener status fresh while the window is open,
-    // so granting a permission in System Settings shows up without a reload.
+    // Keep the readiness checklist fresh while the window is open, so granting
+    // a permission or running `/voice tap` shows up without a reload.
+    // Permissions every 1.5 s; tmux sessions and the voice mode every 4.5 s.
+    private var statusTicks = 0
+
     private func startStatusTimer() {
         guard statusTimer == nil else { return }
         let timer = Timer(
@@ -62,6 +64,11 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
     @objc private func statusTimerFired() {
         model.refreshPermissionStatus()
+        statusTicks += 1
+        if statusTicks % 3 == 0 {
+            model.refreshSessions()
+            model.refreshVoiceMode()
+        }
     }
 
     func windowDidResignKey(_ notification: Notification) {

@@ -96,12 +96,48 @@ check(
 try! #"{"tmuxTarget": "changed-later"}"#.write(to: legacyURL, atomically: true, encoding: .utf8)
 check(SettingsStorage.importLegacyConfigIfNeeded(into: suite, fileURL: legacyURL) == nil, "old config is read only once")
 check(SettingsStorage.load(from: suite).tmuxTarget == "my-session", "later edits to the old file are ignored")
+check(SettingsStorage.load(from: suite).soundEnabled, "sounds are on by default")
 imported.hotkey = Hotkey.parse("f13")!
 imported.minHoldSeconds = 0.25
+imported.soundEnabled = false
+imported.startSound = "system.Tink"
+imported.stopSound = "synth.blip"
+imported.soundVolume = 0.8
 SettingsStorage.save(imported, to: suite)
 check(SettingsStorage.load(from: suite) == imported, "settings round-trip through UserDefaults")
 suite.removePersistentDomain(forName: suiteName)
 try? FileManager.default.removeItem(at: legacyURL)
+
+// MARK: Claude Code voice mode (read-only check of a settings.json)
+
+let voiceURL = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("cva-voice-\(getpid()).json")
+func voiceMode(_ json: String) -> ClaudeVoiceMode {
+    try! json.write(to: voiceURL, atomically: true, encoding: .utf8)
+    return ClaudeVoiceSettings.read(from: voiceURL)
+}
+check(voiceMode(#"{"voice": {"enabled": true, "mode": "tap"}}"#) == .tap, "voice mode tap is detected")
+check(voiceMode(#"{"voice": {"enabled": true, "mode": "hold"}}"#) == .otherMode("hold"), "voice mode hold is reported")
+check(voiceMode(#"{"voice": {"enabled": false, "mode": "tap"}}"#) == .disabled, "disabled voice is reported")
+check(voiceMode(#"{"voiceEnabled": false}"#) == .disabled, "older voiceEnabled=false is reported")
+check(voiceMode(#"{"theme": "dark"}"#) == .notConfigured, "missing voice key is not configured")
+check(voiceMode("not json") == .unreadable, "invalid JSON is unreadable")
+try? FileManager.default.removeItem(at: voiceURL)
+check(ClaudeVoiceSettings.read(from: voiceURL) == .notConfigured, "missing settings file is not configured")
+
+// MARK: Feedback sounds (loaded only, never played)
+
+check(SoundCatalog.makeSound("synth.tick") != nil, "synthesized 띡 sound loads")
+check(SoundCatalog.makeSound("synth.tock") != nil, "synthesized 똑 sound loads")
+if let tick = SoundCatalog.makeSound("synth.tick") {
+    check(abs(tick.duration - 0.06) < 0.01, "synthesized sound has the expected length (\(tick.duration) s)")
+}
+check(SoundCatalog.makeSound("system.Tink") != nil, "system sound Tink loads")
+check(SoundCatalog.makeSound("system.../x") == nil, "sound ids cannot escape the sounds folder")
+check(SoundCatalog.makeSound("bogus") == nil, "unknown sound id is ignored")
+let soundIDs = Set(SoundCatalog.options.map(\.id))
+check(
+    soundIDs.contains(AppSettings.defaultStartSound) && soundIDs.contains(AppSettings.defaultStopSound),
+    "default start/stop sounds are in the picker")
 
 // MARK: Push-to-talk scenarios
 
@@ -193,7 +229,41 @@ bytes = scenario {
     controller.handle(.hotkeyUp)
 }
 check(bytes.isEmpty, "missing session: nothing is sent")
-check(problems.count == 1 && problems[0].contains("not found"), "missing session: one problem reported")
+check(problems.count == 1 && problems[0].contains("cva-no-such-session"), "missing session: one problem reported")
+
+// MARK: Minimum hold of 0 s
+
+controller.tmux = good
+controller.minHoldSeconds = 0
+check(AppSettings.clampHold(0) == 0, "0 s minimum hold is allowed")
+
+recordingChanges = []
+bytes = scenario {
+    controller.handle(.hotkeyDown(alone: true))
+    controller.handle(.hotkeyUp)
+}
+check(bytes == [space, space], "0 s: an instant tap still sends start and stop Spaces")
+check(recordingChanges == [true, false], "0 s: recording indicator goes on, then off")
+
+bytes = scenario {
+    controller.handle(.hotkeyDown(alone: true))
+    wait(0.2)
+    controller.handle(.otherInput)
+    controller.handle(.hotkeyUp)
+}
+check(bytes == [space, space], "0 s: other input after the press still sends the stop Space")
+
+bytes = scenario {
+    controller.handle(.hotkeyDown(alone: false))
+    controller.handle(.hotkeyUp)
+}
+check(bytes.isEmpty, "0 s: press with other modifiers held still sends nothing")
+
+bytes = scenario {
+    controller.handle(.hotkeyDown(alone: true))
+    controller.finishNow()
+}
+check(bytes == [space, space], "0 s: finishNow sends the stop Space")
 
 print(failures == 0 ? "ALL PASSED" : "\(failures) FAILED")
 exit(failures == 0 ? 0 : 1)

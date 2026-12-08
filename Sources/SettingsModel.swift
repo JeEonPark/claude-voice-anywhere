@@ -21,6 +21,18 @@ final class SettingsModel: ObservableObject {
     @Published var tmuxSocketName: String {
         didSet { if tmuxSocketName != oldValue { settingsDidChange() } }
     }
+    @Published var soundEnabled: Bool {
+        didSet { if soundEnabled != oldValue { settingsDidChange() } }
+    }
+    @Published var startSound: String {
+        didSet { if startSound != oldValue { settingsDidChange() } }
+    }
+    @Published var stopSound: String {
+        didSet { if stopSound != oldValue { settingsDidChange() } }
+    }
+    @Published var soundVolume: Double {
+        didSet { if soundVolume != oldValue { settingsDidChange() } }
+    }
 
     @Published private(set) var sessions: [String] = []
     @Published private(set) var sessionsLoaded = false
@@ -31,9 +43,14 @@ final class SettingsModel: ObservableObject {
     @Published private(set) var accessibilityGranted = false
     @Published private(set) var notificationsAllowed: Bool?
     @Published private(set) var listenerRunning = false
+    @Published private(set) var voiceMode: ClaudeVoiceMode = .notConfigured
+    @Published private(set) var voiceCommandCopied = false
 
     @Published private(set) var isCapturingHotkey = false
     @Published private(set) var captureHint: String?
+
+    let soundOptions = SoundCatalog.options
+    static let voiceCommand = "/voice tap"
 
     /// Called with the new settings after every change.
     var onChange: ((AppSettings) -> Void)?
@@ -46,6 +63,7 @@ final class SettingsModel: ObservableObject {
     private let defaults: UserDefaults
     private var captureMonitor: Any?
     private var captureCandidate: Hotkey?
+    private var copiedResetWork: DispatchWorkItem?
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -55,6 +73,10 @@ final class SettingsModel: ObservableObject {
         minHoldSeconds = settings.minHoldSeconds
         tmuxPath = settings.tmuxPath
         tmuxSocketName = settings.tmuxSocketName
+        soundEnabled = settings.soundEnabled
+        startSound = settings.startSound
+        stopSound = settings.stopSound
+        soundVolume = settings.soundVolume
     }
 
     var settings: AppSettings {
@@ -63,7 +85,11 @@ final class SettingsModel: ObservableObject {
             tmuxTarget: tmuxTarget.trimmingCharacters(in: .whitespacesAndNewlines),
             minHoldSeconds: AppSettings.clampHold(minHoldSeconds),
             tmuxPath: tmuxPath.trimmingCharacters(in: .whitespacesAndNewlines),
-            tmuxSocketName: tmuxSocketName.trimmingCharacters(in: .whitespacesAndNewlines))
+            tmuxSocketName: tmuxSocketName.trimmingCharacters(in: .whitespacesAndNewlines),
+            soundEnabled: soundEnabled,
+            startSound: startSound,
+            stopSound: stopSound,
+            soundVolume: min(max(soundVolume, 0), 1))
     }
 
     private func settingsDidChange() {
@@ -78,6 +104,68 @@ final class SettingsModel: ObservableObject {
         minHoldSeconds = d.minHoldSeconds
         tmuxPath = d.tmuxPath
         tmuxSocketName = d.tmuxSocketName
+        soundEnabled = d.soundEnabled
+        startSound = d.startSound
+        stopSound = d.stopSound
+        soundVolume = d.soundVolume
+    }
+
+    /// Refreshes everything the readiness checklist shows.
+    func refreshAll() {
+        refreshPermissionStatus()
+        refreshSessions()
+        refreshVoiceMode()
+    }
+
+    // MARK: - Readiness
+
+    /// Input Monitoring is what a modifier hotkey needs. Accessibility also
+    /// works for a listen-only tap, so a running listener counts as ready.
+    var inputMonitoringReady: Bool { inputMonitoringGranted || (hotkey.isModifier && listenerRunning) }
+    var inputMonitoringRequired: Bool { hotkey.isModifier }
+    var accessibilityRequired: Bool { !hotkey.isModifier }
+
+    var readinessProblems: Int {
+        var count = 0
+        if inputMonitoringRequired && !inputMonitoringReady { count += 1 }
+        if accessibilityRequired && !accessibilityGranted { count += 1 }
+        if !isTargetRunning { count += 1 }
+        if voiceMode != .tap { count += 1 }
+        return count
+    }
+
+    var voiceModeDetail: String {
+        switch voiceMode {
+        case .tap: return "tap 모드로 설정되어 있습니다."
+        case .otherMode(let mode): return "현재 \(mode) 모드입니다. tap 모드여야 합니다."
+        case .disabled: return "음성 입력이 꺼져 있습니다."
+        case .notConfigured: return "음성 모드 설정을 찾지 못했습니다."
+        case .unreadable: return "~/.claude/settings.json을 읽지 못했습니다."
+        }
+    }
+
+    func refreshVoiceMode() {
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let mode = ClaudeVoiceSettings.read()
+            DispatchQueue.main.async { self?.voiceMode = mode }
+        }
+    }
+
+    func copyVoiceCommand() {
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(Self.voiceCommand, forType: .string)
+        voiceCommandCopied = true
+        copiedResetWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.voiceCommandCopied = false }
+        copiedResetWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: work)
+    }
+
+    // MARK: - Sounds
+
+    func previewSound(_ id: String) {
+        SoundPlayer.shared.play(id, volume: soundVolume)
     }
 
     // MARK: - tmux sessions
@@ -115,7 +203,7 @@ final class SettingsModel: ObservableObject {
                 switch result {
                 case .success(let names):
                     self.sessions = names
-                    self.sessionsError = names.isEmpty ? "No tmux sessions are running." : nil
+                    self.sessionsError = names.isEmpty ? "실행 중인 tmux 세션이 없습니다." : nil
                 case .failure(let error):
                     self.sessions = []
                     self.sessionsError = error.message
@@ -212,7 +300,7 @@ final class SettingsModel: ObservableObject {
             if captureCandidate != nil {
                 // Modifier + key is a combination, which is not supported.
                 captureCandidate = nil
-                captureHint = "Combinations are not supported. Press one key on its own."
+                captureHint = "조합 키는 쓸 수 없습니다. 키 하나만 눌렀다 떼세요."
                 return
             }
             if event.keyCode == 53 {  // Escape
@@ -222,7 +310,7 @@ final class SettingsModel: ObservableObject {
             if let key = Hotkey.from(keyCode: event.keyCode), !key.isModifier {
                 finishCapture(with: key)
             } else {
-                captureHint = "That key types text. Use a modifier on its own (e.g. right ⌥) or F1–F20."
+                captureHint = "글자를 입력하는 키는 쓸 수 없습니다. 오른쪽 ⌥ 같은 modifier 키 하나나 F1–F20을 누르세요."
             }
 
         default:

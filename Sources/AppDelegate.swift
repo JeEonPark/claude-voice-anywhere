@@ -53,8 +53,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         controller = PushToTalkController(tmux: makeTmuxClient(settings), minHoldSeconds: settings.minHoldSeconds)
         controller.onRecordingChange = { [weak self] recording in
-            self?.isRecording = recording
-            self?.updateIcon()
+            guard let self else { return }
+            self.isRecording = recording
+            self.updateIcon()
+            self.playFeedback(started: recording)
         }
         controller.onProblem = { [weak self] message in self?.showProblem(message) }
 
@@ -145,6 +147,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func openSettings() {
         settingsWindow.show()
+    }
+
+    /// Start/stop click. Only called when a Space was actually sent, so a
+    /// too-short press or a chord stays silent.
+    private func playFeedback(started: Bool) {
+        let current = settings
+        guard current.soundEnabled else { return }
+        SoundPlayer.shared.play(started ? current.startSound : current.stopSound, volume: current.soundVolume)
     }
 
     // MARK: - Event tap / permissions
@@ -255,7 +265,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             button.image = nil
             button.title = StatusIcons.fallbackTitle(for: state)
         }
-        button.toolTip = "Claude Voice Anywhere: hold \(settings.hotkey.displayName) to talk to \(settings.tmuxTarget)"
+        button.toolTip = "Claude Voice Anywhere: \(settings.hotkey.displayName) 키를 누른 채 말하면 \(settings.tmuxTarget)에 전송"
     }
 
     private func showProblem(_ message: String) {
@@ -290,27 +300,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.removeAllItems()
         let current = settings
 
-        menu.addItem(disabledItem("Target: \(current.tmuxTarget)"))
-        menu.addItem(
-            disabledItem(
-                "Hotkey: hold \(current.hotkey.displayName) (≥ \(String(format: "%.2f", current.minHoldSeconds)) s)"))
+        menu.addItem(disabledItem("전송 대상: \(current.tmuxTarget)"))
+        let hold =
+            current.minHoldSeconds <= 0
+            ? "누르는 즉시 시작" : "\(String(format: "%.1f", current.minHoldSeconds))초 이상"
+        menu.addItem(disabledItem("단축키: \(current.hotkey.displayName) 누르고 있기 (\(hold))"))
 
         if isRecording {
-            menu.addItem(disabledItem("Status: recording…"))
+            menu.addItem(disabledItem("상태: 녹음 중…"))
         } else if isListening {
-            menu.addItem(disabledItem("Status: ready"))
+            menu.addItem(disabledItem("상태: 준비됨"))
         } else {
-            let needed = current.hotkey.isModifier ? "Input Monitoring" : "Accessibility"
-            menu.addItem(disabledItem("Status: waiting for \(needed) permission"))
+            let needed = current.hotkey.isModifier ? "입력 모니터링" : "손쉬운 사용"
+            menu.addItem(disabledItem("상태: \(needed) 권한 필요"))
         }
         if let lastProblem {
-            menu.addItem(disabledItem("Last problem: \(lastProblem)"))
+            menu.addItem(disabledItem("최근 문제: \(lastProblem)"))
         }
 
         menu.addItem(.separator())
-        menu.addItem(actionItem("Settings…", #selector(openSettings), key: ","))
+        menu.addItem(actionItem("설정…", #selector(openSettings), key: ","))
         menu.addItem(.separator())
-        let quit = NSMenuItem(title: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let quit = NSMenuItem(title: "종료", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         quit.target = NSApp
         menu.addItem(quit)
     }
