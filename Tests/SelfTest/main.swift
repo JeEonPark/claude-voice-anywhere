@@ -51,6 +51,31 @@ check(Hotkey.from(keyCode: 0) == nil, "reject a text key (A) as hotkey")
 check(Hotkey.from(keyCode: 54)?.name == "rightCommand", "key code 54 is Right Command")
 check(Hotkey.from(keyCode: 122)?.name == "f1", "key code 122 is F1")
 
+// MARK: Mouse chord (two extra buttons together)
+
+typealias ChordDecision = MouseChord.Decision
+let swallow = ChordDecision()
+var chord = MouseChord()
+check(chord.down(3) == swallow, "chord: the first button is held back")
+check(chord.up(3) == ChordDecision(replay: .downAndUp), "chord: a single click is delivered in full")
+_ = chord.down(4)
+check(chord.windowExpired() == ChordDecision(replay: .down), "chord: a single long press is delivered after the window")
+check(chord.up(4) == ChordDecision(pass: true), "chord: its release then passes through")
+_ = chord.down(3)
+check(chord.down(4) == ChordDecision(change: .began), "chord: two buttons start talking, both swallowed")
+check(chord.windowExpired() == swallow, "chord: a late timer does nothing")
+check(chord.up(3) == ChordDecision(change: .ended), "chord: releasing either button stops")
+check(chord.up(4) == swallow && chord.heldButtons.isEmpty, "chord: the other release is swallowed too")
+_ = chord.down(4)
+_ = chord.down(3)
+check(chord.isActive && chord.up(3).change == .ended && !chord.up(4).pass, "chord: works in the other order")
+_ = chord.down(3)
+_ = chord.windowExpired()
+check(chord.down(4) == ChordDecision(change: .began), "chord: a slow second button still starts talking")
+check(chord.up(3) == ChordDecision(pass: true, change: .ended), "chord: a press the app saw gets its release")
+check(chord.up(4) == swallow, "chord: the unseen press stays unseen")
+check(chord.up(3) == ChordDecision(pass: true), "chord: an unknown release passes through")
+
 // MARK: tmux client
 
 func isExists(_ status: TmuxClient.SessionStatus) -> Bool { if case .exists = status { return true }; return false }
@@ -110,6 +135,7 @@ imported.soundVolume = 0.8
 imported.minStartStopGap = 0.7
 imported.checkPaneState = false
 imported.holdRepeatInterval = 0.05
+imported.mouseChordEnabled = false
 SettingsStorage.save(imported, to: suite)
 check(SettingsStorage.load(from: suite) == imported, "settings round-trip through UserDefaults")
 check(AppSettings.clampGap(0) == 0.2, "start-to-stop gap is at least 0.2 s")

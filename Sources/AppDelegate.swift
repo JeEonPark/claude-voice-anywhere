@@ -125,11 +125,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         controller.minStartStopGap = newSettings.minStartStopGap
         controller.checkPaneState = newSettings.checkPaneState
         controller.holdRepeatInterval = newSettings.holdRepeatInterval
-        if !capturingHotkey, monitor?.hotkey != newSettings.hotkey {
+        if !capturingHotkey,
+            monitor?.hotkey != newSettings.hotkey || monitor?.mouseChordEnabled != newSettings.mouseChordEnabled
+        {
             controller.finishNow()
             didRequestPermission = false
             startMonitor()
-            log.notice("Hotkey changed to \(newSettings.hotkey.name, privacy: .public)")
+            log.notice(
+                "Hotkey is \(newSettings.hotkey.name, privacy: .public), mouse chord \(newSettings.mouseChordEnabled)")
         }
         updateIcon()
     }
@@ -168,12 +171,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// macOS may create the tap even without permission and then simply not
     /// deliver key events, so tap creation alone proves nothing. Check the
     /// privacy grant itself. A listen-only tap works with Input Monitoring or
-    /// Accessibility; an active tap (non-modifier hotkey) needs Accessibility.
+    /// Accessibility; an active tap needs Accessibility.
     private var hasRequiredPermission: Bool {
-        if settings.hotkey.isModifier {
-            return CGPreflightListenEventAccess() || AXIsProcessTrusted()
-        }
-        return AXIsProcessTrusted()
+        AXIsProcessTrusted() || (!settings.needsAccessibility && CGPreflightListenEventAccess())
     }
 
     private var isListening: Bool {
@@ -183,7 +183,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func startMonitor() {
         guard !capturingHotkey else { return }
         monitor?.stop()
-        let newMonitor = HotkeyMonitor(hotkey: settings.hotkey)
+        let newMonitor = HotkeyMonitor(
+            hotkey: settings.hotkey, mouseChordEnabled: settings.mouseChordEnabled)
         newMonitor.onEvent = { [weak self] event in self?.controller.handle(event) }
         monitor = newMonitor
 
@@ -210,7 +211,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func requestPermissionsOnce() {
         guard !didRequestPermission else { return }
         didRequestPermission = true
-        if settings.hotkey.isModifier {
+        if !settings.needsAccessibility {
             if !CGPreflightListenEventAccess() { _ = CGRequestListenEventAccess() }
         } else {
             let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
@@ -271,7 +272,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             button.image = nil
             button.title = StatusIcons.fallbackTitle(for: state)
         }
-        button.toolTip = "Claude Voice Anywhere: hold \(settings.hotkey.displayName) and speak to send to \(settings.tmuxTarget)"
+        button.toolTip = "Claude Voice Anywhere: hold \(settings.triggerName) and speak to send to \(settings.tmuxTarget)"
     }
 
     private func showProblem(_ message: String) {
@@ -319,14 +320,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let hold =
             current.minHoldSeconds <= 0
             ? "starts immediately" : "≥ \(String(format: "%.1f", current.minHoldSeconds)) s"
-        menu.addItem(disabledItem("Hotkey: hold \(current.hotkey.displayName) (\(hold))"))
+        menu.addItem(disabledItem("Hotkey: hold \(current.triggerName) (\(hold))"))
 
         if isRecording {
             menu.addItem(disabledItem("Status: recording…"))
         } else if isListening {
             menu.addItem(disabledItem("Status: ready"))
         } else {
-            let needed = current.hotkey.isModifier ? "Input Monitoring" : "Accessibility"
+            let needed = current.needsAccessibility ? "Accessibility" : "Input Monitoring"
             menu.addItem(disabledItem("Status: waiting for \(needed) permission"))
         }
         if let lastProblem {

@@ -23,7 +23,7 @@ trap cleanup EXIT
 
 echo "==> Compiling self-test and fake Claude Code"
 xcrun swiftc -swift-version 5 -target "$(uname -m)-apple-macos14.0" -o "$WORK/selftest" \
-    Sources/Config.swift Sources/HotkeyMonitor.swift Sources/TmuxClient.swift \
+    Sources/Config.swift Sources/HotkeyMonitor.swift Sources/MouseChord.swift Sources/TmuxClient.swift \
     Sources/PushToTalkController.swift Sources/ClaudeVoiceSettings.swift Sources/ClaudeFooter.swift \
     Sources/Sounds.swift Tests/SelfTest/main.swift
 xcrun swiftc -swift-version 5 -target "$(uname -m)-apple-macos14.0" -o "$WORK/fake-claude" \

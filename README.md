@@ -52,6 +52,21 @@ last Space; the transcript then goes into the prompt. The app:
   would have to attach to the target session (a non-attached one exits at
   once), which changes that session's attached state.
 
+## Mouse side buttons
+
+Holding both side (thumb) buttons of the mouse together works like holding the
+hotkey; releasing either one stops. It works next to the keyboard hotkey and
+can be turned off in Settings → Hotkey.
+
+- Any two extra buttons (number 3 and up) count, in either order.
+- One button alone keeps its job (back / forward). Its press is held back for
+  up to 120 ms to see whether the second one follows, so a normal click is
+  delivered on release. If the second button comes later than that, talking
+  still starts, but the app has already seen the first press.
+- Buttons that the mouse itself or its driver turns into keystrokes do not
+  arrive as mouse buttons and cannot be used. The log shows each button seen
+  ("Extra mouse button N down").
+
 ## Both modes
 
 - Presses shorter than the minimum hold (default 0.3 s, can be 0) send nothing.
@@ -107,7 +122,8 @@ UserDefaults (`local.ClaudeVoiceAnywhere`).
 Grant these yourself in **System Settings → Privacy & Security**:
 
 - **Input Monitoring**: for modifier hotkeys (Right ⌥ etc.).
-- **Accessibility**: for F-key and かな/英数 hotkeys.
+- **Accessibility**: for F-key and かな/英数 hotkeys and the mouse side buttons
+  (on by default).
 - **Notifications** (optional): banner when the tmux session is missing.
 
 The signature is ad-hoc, so each grant belongs to one build. After every

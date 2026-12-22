@@ -43,7 +43,7 @@ struct SettingsView: View {
                 CheckRow(
                     state: model.inputMonitoringGranted ? .ok : .notNeeded,
                     title: "Input Monitoring permission",
-                    detail: "Not needed for the current hotkey (\(model.hotkey.displayName))."
+                    detail: "Not needed with Accessibility granted."
                 ) {
                     Button("Open System Settings", action: model.openInputMonitoringSettings)
                 }
@@ -55,7 +55,7 @@ struct SettingsView: View {
                 detail: model.accessibilityGranted
                     ? "Granted."
                     : (model.accessibilityRequired
-                        ? "Needed for F-key and かな/英数 hotkeys. Turn on Claude Voice Anywhere in System Settings."
+                        ? "Needed for F-key and かな/英数 hotkeys and for the mouse side buttons. Turn on Claude Voice Anywhere in System Settings."
                         : "Not needed for modifier hotkeys.")
             ) {
                 Button("Open System Settings", action: model.openAccessibilitySettings)
@@ -105,7 +105,7 @@ struct SettingsView: View {
                     .font(.headline)
                 Text(
                     problems == 0
-                        ? "Hold \(model.hotkey.displayName), speak, and release to send."
+                        ? "Hold \(model.settings.triggerName), speak, and release to send."
                         : "Fix the items marked ! below."
                 )
                 .font(.callout)
@@ -133,10 +133,10 @@ struct SettingsView: View {
                 case .hold:
                     StepRow(
                         number: 1,
-                        text: "Hold \(model.hotkey.displayName) and speak." + (model.soundEnabled ? " (start sound)" : ""))
+                        text: "Hold \(model.settings.triggerName) and speak." + (model.soundEnabled ? " (start sound)" : ""))
                     StepRow(
                         number: 2,
-                        text: "Release the key. Claude Code transcribes what you said into its prompt."
+                        text: "Release. Claude Code transcribes what you said into its prompt."
                             + (model.soundEnabled ? " (stop sound)" : ""))
                     StepRow(
                         number: 3,
@@ -147,8 +147,8 @@ struct SettingsView: View {
                     StepRow(number: 1, text: "Make sure the prompt in \(model.targetSessionName) is empty.")
                     StepRow(
                         number: 2,
-                        text: "Hold \(model.hotkey.displayName) and speak." + (model.soundEnabled ? " (start sound)" : ""))
-                    StepRow(number: 3, text: "Release the key to send what you said." + (model.soundEnabled ? " (stop sound)" : ""))
+                        text: "Hold \(model.settings.triggerName) and speak." + (model.soundEnabled ? " (start sound)" : ""))
+                    StepRow(number: 3, text: "Release to send what you said." + (model.soundEnabled ? " (stop sound)" : ""))
                 }
                 StepRow(
                     number: 4,
@@ -180,6 +180,11 @@ struct SettingsView: View {
                 HotkeyRecorder(model: model)
             } label: {
                 ItemLabel(title: "Hotkey", help: "Click, then press the key to use. A single modifier such as right ⌥ works.")
+            }
+            Toggle(isOn: $model.mouseChordEnabled) {
+                ItemLabel(
+                    title: "Mouse side buttons",
+                    help: "Hold both side (thumb) buttons together to talk; release either one to stop. One button alone still does back / forward.")
             }
             if let hint = model.captureHint {
                 Text(hint)

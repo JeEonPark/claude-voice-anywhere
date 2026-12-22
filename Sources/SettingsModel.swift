@@ -42,6 +42,9 @@ final class SettingsModel: ObservableObject {
     @Published var holdRepeatInterval: Double {
         didSet { if holdRepeatInterval != oldValue { settingsDidChange() } }
     }
+    @Published var mouseChordEnabled: Bool {
+        didSet { if mouseChordEnabled != oldValue { settingsDidChange() } }
+    }
 
     @Published private(set) var sessions: [String] = []
     @Published private(set) var sessionsLoaded = false
@@ -89,6 +92,7 @@ final class SettingsModel: ObservableObject {
         minStartStopGap = settings.minStartStopGap
         checkPaneState = settings.checkPaneState
         holdRepeatInterval = settings.holdRepeatInterval
+        mouseChordEnabled = settings.mouseChordEnabled
         voiceConfig = ClaudeVoiceSettings.read()
     }
 
@@ -105,7 +109,8 @@ final class SettingsModel: ObservableObject {
             soundVolume: min(max(soundVolume, 0), 1),
             minStartStopGap: AppSettings.clampGap(minStartStopGap),
             checkPaneState: checkPaneState,
-            holdRepeatInterval: AppSettings.clampRepeat(holdRepeatInterval))
+            holdRepeatInterval: AppSettings.clampRepeat(holdRepeatInterval),
+            mouseChordEnabled: mouseChordEnabled)
     }
 
     private func settingsDidChange() {
@@ -127,6 +132,7 @@ final class SettingsModel: ObservableObject {
         minStartStopGap = d.minStartStopGap
         checkPaneState = d.checkPaneState
         holdRepeatInterval = d.holdRepeatInterval
+        mouseChordEnabled = d.mouseChordEnabled
     }
 
     /// Refreshes everything the readiness checklist shows.
@@ -140,9 +146,9 @@ final class SettingsModel: ObservableObject {
 
     /// Input Monitoring is what a modifier hotkey needs. Accessibility also
     /// works for a listen-only tap, so a running listener counts as ready.
-    var inputMonitoringReady: Bool { inputMonitoringGranted || (hotkey.isModifier && listenerRunning) }
-    var inputMonitoringRequired: Bool { hotkey.isModifier }
-    var accessibilityRequired: Bool { !hotkey.isModifier }
+    var inputMonitoringReady: Bool { inputMonitoringGranted || (inputMonitoringRequired && listenerRunning) }
+    var inputMonitoringRequired: Bool { !accessibilityRequired }
+    var accessibilityRequired: Bool { settings.needsAccessibility }
 
     var readinessProblems: Int {
         var count = 0

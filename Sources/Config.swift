@@ -122,6 +122,8 @@ struct AppSettings: Equatable {
     var checkPaneState: Bool
     /// Hold mode: seconds between repeated Spaces while the hotkey is held.
     var holdRepeatInterval: Double
+    /// Pressing two extra mouse buttons together works like the hotkey.
+    var mouseChordEnabled: Bool
 
     static let defaultTmuxTarget = "mykanban-secretary"
     static let defaultMinStartStopGap = 0.5
@@ -150,7 +152,16 @@ struct AppSettings: Equatable {
             tmuxPath: defaultTmuxPath, tmuxSocketName: "",
             soundEnabled: true, startSound: defaultStartSound, stopSound: defaultStopSound,
             soundVolume: defaultSoundVolume, minStartStopGap: defaultMinStartStopGap, checkPaneState: true,
-            holdRepeatInterval: defaultHoldRepeatInterval)
+            holdRepeatInterval: defaultHoldRepeatInterval, mouseChordEnabled: true)
+    }
+
+    /// Swallowing a key or mouse button needs an active event tap, and that
+    /// needs Accessibility. A modifier on its own is only listened to.
+    var needsAccessibility: Bool { !hotkey.isModifier || mouseChordEnabled }
+
+    /// What to press, for the UI.
+    var triggerName: String {
+        mouseChordEnabled ? "\(hotkey.displayName) or both mouse side buttons" : hotkey.displayName
     }
 
     static func clampHold(_ value: Double) -> Double {
@@ -181,6 +192,7 @@ enum SettingsStorage {
         static let minStartStopGap = "minStartStopGap"
         static let checkPaneState = "checkPaneState"
         static let holdRepeatInterval = "holdRepeatInterval"
+        static let mouseChordEnabled = "mouseChordEnabled"
         static let legacyConfigImported = "legacyConfigImported"
     }
 
@@ -230,6 +242,9 @@ enum SettingsStorage {
         if let interval = defaults.object(forKey: Key.holdRepeatInterval) as? Double {
             settings.holdRepeatInterval = AppSettings.clampRepeat(interval)
         }
+        if let enabled = defaults.object(forKey: Key.mouseChordEnabled) as? Bool {
+            settings.mouseChordEnabled = enabled
+        }
         return settings
     }
 
@@ -246,6 +261,7 @@ enum SettingsStorage {
         defaults.set(settings.minStartStopGap, forKey: Key.minStartStopGap)
         defaults.set(settings.checkPaneState, forKey: Key.checkPaneState)
         defaults.set(settings.holdRepeatInterval, forKey: Key.holdRepeatInterval)
+        defaults.set(settings.mouseChordEnabled, forKey: Key.mouseChordEnabled)
     }
 
     private struct LegacyFile: Decodable {
