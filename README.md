@@ -1,156 +1,126 @@
+<img src="docs/icon.png" width="128" alt="App icon: a white microphone with sound waves">
+
 # Claude Voice Anywhere
 
-A small macOS menu-bar app for push-to-talk into a Claude Code session running
-in tmux, from any app. Hold the hotkey (default **Right ⌥ Option** on its own),
-speak, release.
+Push-to-talk for [Claude Code](https://claude.com/claude-code) from any app on
+your Mac.
 
-The app follows Claude Code's own voice mode, read from
-`~/.claude/settings.json` (`voice.mode`, read-only, fresh at every press), so
-`/voice tap` or `/voice hold` in Claude Code switches the app too. If voice is
-off there, the app sends nothing and says so.
+Claude Code can take dictation, but only while its terminal is in front. This
+small menu-bar app sends the dictation keys to a Claude Code session running in
+tmux, so you can hold a key (or two mouse buttons), speak, and release without
+leaving what you are doing.
 
-## Tap mode (`/voice tap`)
+This is a personal project. It is not affiliated with Anthropic.
 
-One Space starts recording, a second Space stops and sends. Claude Code
-2.1.333 has timing rules that made blind Spaces unreliable (from its code):
+## Features
 
-- a Space within **120 ms** of the previous one counts as key repeat, not as a
-  toggle, so a quick stop was ignored and recording kept going;
-- a start Space within **700 ms** of the previous Space is ignored (0.7–2 s:
-  started after 120 ms);
-- while **Transcribing…**, Space does not toggle.
+- Works from any app, with a keyboard key or both side buttons of the mouse.
+- Follows Claude Code's own voice mode: `/voice tap` or `/voice hold`.
+- In hold mode, presses Enter for you once the transcript is in the prompt.
+- Start and stop sounds, and a menu-bar icon that turns red while recording.
+- No network access and no third-party packages. Recording and transcription
+  are done by Claude Code.
 
-So the app:
+## Requirements
 
-- waits at least 0.8 s after its previous Space before a start, and waits out
-  "Transcribing…" (if the key is released meanwhile, nothing is sent);
-- keeps at least 0.5 s (setting, min 0.2 s) between start and stop;
-- reads the target pane read-only (`tmux capture-pane`) and looks at Claude
-  Code's footer, below the prompt box only: `listening… · tap to send` (or
-  `● REC · tap to send`) = recording, `processing…` (or `Transcribing…`) =
-  processing, nothing = idle. The prompt box's top rule may carry a label such
-  as the session name (`──── secretary-a4 ─`);
-- does not send a start if it is already recording (adopts it), does not send
-  a stop if it already stopped, and sends at most one extra Space if REC is
-  still showing after the stop;
-- if the screen is not a Claude Code prompt or shows an unknown indicator, it
-  always sends the stop, so a recording is never left running.
+- macOS 14 or later
+- Xcode or the Command Line Tools (for `swiftc`)
+- [tmux](https://github.com/tmux/tmux), for example `brew install tmux`
+- Claude Code running inside a tmux session, with voice dictation turned on
 
-## Hold mode (`/voice hold`)
-
-Claude Code detects a held Space from key auto-repeat: 5 Spaces in a row start
-recording ("keep holding…" in between), and recording ends 200 ms after the
-last Space; the transcript then goes into the prompt. The app:
-
-- sends Space every 40 ms (setting) while the hotkey is held, and stops on
-  release (always finishing the first 6 so no stray spaces stay in the prompt);
-- then watches the pane until dictation has finished and new text is in the
-  prompt (and has stopped changing for 0.5 s), and presses **Enter** once. It
-  never presses Enter for an empty or unchanged prompt, waits up to 10 s for
-  slow transcription, and skips it if `voice.autoSubmit` is on;
-- uses one `tmux send-keys` process per Space. A `tmux -C` control client
-  would have to attach to the target session (a non-attached one exits at
-  once), which changes that session's attached state.
-
-## Mouse side buttons
-
-Holding both side (thumb) buttons of the mouse together works like holding the
-hotkey; releasing either one stops. It works next to the keyboard hotkey and
-can be turned off in Settings → Hotkey.
-
-- Any two extra buttons (number 3 and up) count, in either order.
-- One button alone keeps its job (back / forward). Its press is held back for
-  up to 120 ms to see whether the second one follows, so a normal click is
-  delivered on release. If the second button comes later than that, talking
-  still starts, but the app has already seen the first press.
-- Buttons that the mouse itself or its driver turns into keystrokes do not
-  arrive as mouse buttons and cannot be used. The log shows each button seen
-  ("Extra mouse button N down").
-
-## Both modes
-
-- Presses shorter than the minimum hold (default 0.3 s, can be 0) send nothing.
-- A press together with another key, modifier or mouse button is a chord and
-  sends nothing.
-- `tmux has-session -t =<session>` first; a missing session gives a
-  notification and nothing is sent. Targets are matched exactly (`=name`).
-- Sounds: start sound when recording starts, stop sound on release; silent
-  when nothing was sent.
-- tmux is run with Foundation `Process` and an argument array, never a shell.
-  No network access, no sockets of its own, no third-party packages.
-
-## Build and install
+## Install
 
 ```sh
-./build.sh              # build, quit the running app, install to /Applications, relaunch
-./build.sh --no-install # build the staging copy only
+git clone https://github.com/JeEonPark/claude-voice-anywhere.git
+cd claude-voice-anywhere
+./build.sh
 ```
 
-The bundle is assembled in `build/stage.noindex/` (Spotlight skips it), then
-installed to `/Applications/Claude Voice Anywhere.app`; the staging copy is
-unregistered from LaunchServices and deleted, so Launchpad shows one app. The
-running app is quit with SIGTERM (it still finishes a pending stop) and never
-force-killed; only a bundle with id `local.ClaudeVoiceAnywhere` is replaced.
-Ad-hoc signed, macOS 14+.
+This builds the app, installs it to `/Applications` and starts it.
+`./build.sh --no-install` only builds.
 
-## Start and quit
+Then:
 
-```sh
-open "/Applications/Claude Voice Anywhere.app"
-```
+1. **Grant the permission.** In System Settings → Privacy & Security →
+   **Accessibility**, turn on *Claude Voice Anywhere*.
+2. **Turn on voice in Claude Code.** Type `/voice hold` or `/voice tap`.
+3. **Pick the session.** Click the menu-bar icon → **Settings…** → **Target**
+   and choose the tmux session Claude Code runs in. The default is
+   `mykanban-secretary`, so you will need to change it.
 
-Quit from the menu-bar icon → **Quit**, or `pkill -x ClaudeVoiceAnywhere`.
+The **Readiness** list at the top of Settings shows what is still missing.
 
-## Settings window
+## Use
 
-Menu-bar icon → **Settings…** (⌘,). Changes apply immediately and are saved in
-UserDefaults (`local.ClaudeVoiceAnywhere`).
+Hold **Right ⌥ Option**, or both side buttons of the mouse, and speak. Release
+to send.
 
-- **Readiness**: Input Monitoring, Accessibility, tmux session running, and
-  Claude Code's voice mode (tap or hold), with fix buttons ("Copy /voice tap",
-  "Copy /voice hold" when voice is off).
-- **How to use**: steps for the detected mode.
-- **Hotkey**: detected mode (read-only), hotkey recorder, minimum hold.
-- **Target**: session picker from `tmux list-sessions` plus free text.
-- **Sounds**: on/off, start/stop sound with preview, volume.
-- **Advanced**: check Claude Code's screen (on), tap-mode minimum
-  start-to-stop time (0.5 s), hold-mode Space repeat interval (40 ms), tmux
-  path, tmux `-L` socket, notification status, restore defaults.
+| Claude Code mode | What happens on release |
+| --- | --- |
+| `/voice hold` | The transcript goes into the prompt, then the app presses Enter. |
+| `/voice tap` | Claude Code stops recording and sends the transcript. |
+
+One side button alone still does back / forward.
+
+| Menu-bar icon | Meaning |
+| --- | --- |
+| Outline microphone | Ready |
+| Red microphone | Recording |
+| Crossed-out microphone | A permission is missing |
+| Warning triangle | Something went wrong; the menu says what |
+
+## Settings
+
+Menu-bar icon → **Settings…**. Changes apply right away.
+
+| Setting | Default | |
+| --- | --- | --- |
+| Hotkey | Right ⌥ | One modifier key, F1–F20, かな or 英数 |
+| Mouse side buttons | On | Hold both to talk |
+| Minimum hold | 0.3 s | Shorter presses are ignored; 0 starts at once |
+| Target | `mykanban-secretary` | A tmux session, or `session:window.pane` |
+| Sounds | On | Start and stop sound, volume |
+| Advanced | | Timing, tmux path and socket |
 
 ## Permissions
 
-Grant these yourself in **System Settings → Privacy & Security**:
+- **Accessibility** is needed for the mouse buttons, F-keys and かな/英数.
+- **Input Monitoring** is enough if you turn the mouse buttons off and use a
+  modifier key.
+- **Notifications** are optional. They tell you when the tmux session is
+  missing.
 
-- **Input Monitoring**: for modifier hotkeys (Right ⌥ etc.).
-- **Accessibility**: for F-key and かな/英数 hotkeys and the mouse side buttons
-  (on by default).
-- **Notifications** (optional): banner when the tmux session is missing.
+The app is signed ad hoc, so macOS ties a permission to one build. **After every
+rebuild**, remove the app from the list with **–** and add it again.
 
-The signature is ad-hoc, so each grant belongs to one build. After every
-`./build.sh`, remove the old entry (–) and switch the new one on again.
+## Troubleshooting
 
-## Logs
+- **Nothing happens.** Check **Readiness** in Settings. If the permission looks
+  granted but the app says it is not, remove it and add it again.
+- **The mouse buttons do nothing.** Some mice send keystrokes for their side
+  buttons. Set the buttons back to normal back / forward in the mouse's own
+  software.
+- **It records but does not send.** The app reads Claude Code's screen to know
+  when the transcript is ready. A new Claude Code version may have changed the
+  text it looks for; see [How it works](docs/HOW-IT-WORKS.md).
+
+The log shows what the app saw and sent. It never contains your prompt text:
 
 ```sh
 /usr/bin/log stream --predicate 'subsystem == "local.ClaudeVoiceAnywhere"' --level info
 ```
 
-## Self-test
+## Start at login
+
+System Settings → General → **Login Items & Extensions** → **+** → choose
+*Claude Voice Anywhere*.
+
+## Development
 
 ```sh
 ./Tests/run-selftest.sh
 ```
 
-Runs against a throwaway tmux server on its own socket, never the default one.
-Claude Code is played by `Tests/FakeClaude`, a small program that follows the
-tap and hold rules above and draws the same footer layout (with decoy
-indicator text above the prompt box). The test reproduces the original bug
-(stop within 120 ms → recording keeps going), then checks quick taps, rapid
-taps, a press right after a stop, an already-running recording, a lost stop,
-hold with Enter, a quick hold tap (no stray spaces, no Enter) and auto-submit.
-The real event tap, a real Claude Code and real speech are not covered.
-
-## Start at login (optional, not set up)
-
-System Settings → General → **Login Items & Extensions** → *Open at Login* →
-**+** → `/Applications/Claude Voice Anywhere.app`.
+The tests use their own tmux server and a stand-in for Claude Code, so they
+never touch your sessions or the microphone. See
+[How it works](docs/HOW-IT-WORKS.md) for the timing rules behind the code.
